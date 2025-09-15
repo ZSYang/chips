@@ -6,6 +6,7 @@ import android.content.Context
 import android.util.JsonWriter
 import com.lcurase.chips.data.AppDatabase
 import com.lcurase.chips.data.User
+import kotlinx.coroutines.runBlocking
 import java.io.StringWriter
 
 class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
@@ -27,10 +28,14 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
 
     private fun serveUsersJson(): Response {
         val users = try {
-            userDao.getUsersSync()
+            runBlocking { // ✅ 在协程中调用 suspend 函数
+                userDao.getUsersSync()
+            }
         } catch (e: Exception) {
+            e.printStackTrace()
             emptyList()
         }
+
 
         val json = usersToJson(users)
         return newFixedLengthResponse(json).apply {
