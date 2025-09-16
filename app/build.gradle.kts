@@ -71,4 +71,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
     implementation("androidx.compose.ui:ui-viewbinding:1.6.0")
     implementation("androidx.activity:activity-compose:1.8.2")
+
+    implementation("com.google.code.gson:gson:2.10.1")
 }

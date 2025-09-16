@@ -5,6 +5,8 @@ import fi.iki.elonen.NanoHTTPD
 import android.content.Context
 import android.util.JsonWriter
 import android.util.Log
+import com.google.gson.Gson
+import com.lcurase.chips.util.NetworkUtil
 import com.lcurase.chips.util.com.lcurase.chips.data.AppDatabase
 import com.lcurase.chips.util.com.lcurase.chips.data.User
 import kotlinx.coroutines.runBlocking
@@ -12,6 +14,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.StringWriter
+import java.nio.file.Files.exists
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -79,7 +82,7 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
             }
 
             // ✅ 3. 目标目录和文件
-            val targetDir = File(uploadDir).apply { if (!exists()) mkdirs() }
+            val targetDir = File(uploadDir, fileName).apply { if (!exists()) mkdirs() }
             val fileExtension = fileName.substringAfterLast(".", "jpg")
             val newFileName = "avatar_${System.currentTimeMillis()}.$fileExtension"
             val targetFile = File(targetDir, newFileName)
@@ -88,21 +91,24 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
             uploadedFile.copyTo(targetFile, overwrite = true)
             uploadedFile.delete() // 删除临时文件
 
+            val ipAddress = NetworkUtil.getLocalIpAddress(context)
+            val serverUrl = "http://$ipAddress:8080"
             // ✅ 5. 获取文件的访问 URL
             val fileUrl = "$serverUrl/uploads/$newFileName"
 
             // ✅ 6. 获取 userId（从查询参数）
             val userIdStr = session.parameters["userid"]?.firstOrNull()
                 ?: session.parameters["userId"]?.firstOrNull()
-            val userId = userIdStr?.toIntOrNull()
+            val userId = userIdStr?.toIntOrNull() ?: return errorResponse("Missing or invalid userId")
 
-            if (userId == null) {
-                return errorResponse("Missing or invalid userId")
-            }
-
-            // ✅ 7. 更新数据库中的 avatarUrl
+            val user = runBlocking { userDao.getUserById(userId) }
+            val updatedUser = user?.copy(
+                avatarUrl = fileUrl
+            )
             runBlocking {
-                userDao.updateUserAvatar(userId, fileUrl)
+                updatedUser?.let {
+                    userDao.update(updatedUser)
+                }
             }
 
             // ✅ 8. 返回成功响应（可返回用户信息）
