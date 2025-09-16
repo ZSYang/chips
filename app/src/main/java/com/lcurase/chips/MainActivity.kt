@@ -1,5 +1,5 @@
 // MainActivity.kt
-package com.lcurase.chips.util
+package com.lcurase.chips.util.com.lcurase.chips
 
 import android.app.Activity
 import android.content.Context
@@ -26,6 +26,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
 import com.lcurase.chips.server.MyHttpServer
+import com.lcurase.chips.util.NetworkUtil
+import com.lcurase.chips.util.QRCodeUtil
 import com.lcurase.chips.util.com.lcurase.chips.data.UserDao
 import com.lcurase.chips.util.com.lcurase.chips.data.UserDatabase
 import kotlinx.coroutines.Dispatchers

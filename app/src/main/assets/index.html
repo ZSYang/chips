@@ -242,7 +242,7 @@
         </div>
     </div>
     <!-- 隐藏的文件输入框 -->
-    <input type="file" id="avatarInput" accept="image/*" capture="environment" style="display: none;"
+    <input type="file" id="avatarInput" accept="image/*" style="display: none;"
         onchange="handleAvatarSelected(this.files)" />
     <script>
         let currentUser = null;
@@ -313,10 +313,10 @@
 
                 if (response.ok) {
                     const result = await response.json();
-                    showToast("上传成功");
-                    document.getElementById('avatarImg').src = result.url;
+                    showToast("上传成功"+JSON.stringify(result));
+                    document.getElementById('userAvatar').src = result.url;
                 } else {
-                    showToast("上传失败");
+                    showToast("上传失败" + await response.text());
                 }
             } catch (error) {
                 console.error('Upload error:', error);

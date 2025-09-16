@@ -1,7 +1,6 @@
 package com.lcurase.chips.server
 
 // server/MyHttpServer.kt
-import fi.iki.elonen.NanoHTTPD
 import android.content.Context
 import android.util.JsonWriter
 import android.util.Log
@@ -9,16 +8,20 @@ import com.google.gson.Gson
 import com.lcurase.chips.util.NetworkUtil
 import com.lcurase.chips.util.com.lcurase.chips.data.AppDatabase
 import com.lcurase.chips.util.com.lcurase.chips.data.User
+import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
 import java.io.StringWriter
-import java.nio.file.Files.exists
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.logging.Logger
 import kotlin.math.abs
+
 
 class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
 
@@ -63,6 +66,34 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
         }
     }
 
+    fun copyFile(file: File, targetfile: File?) {
+        var fis: FileInputStream? = null
+        var fos: FileOutputStream? = null
+        if (!file.exists()) {
+            Log.e(TAG, "File not exists!", )
+            return
+        }
+        try {
+            fis = FileInputStream(file)
+            fos = FileOutputStream(targetfile)
+            val buffer = ByteArray(1024)
+            var len = 0
+            while ((fis.read(buffer).also { len = it }) != -1) {
+                fos.write(buffer, 0, len)
+                fos.flush()
+            }
+        } catch (ex: Exception) {
+            Log.e(TAG, "copyFile: ", ex)
+        }finally {
+            try {
+                fis?.close()
+                fos?.close()
+            } catch (ex: Exception) {
+                android.util.Log.e(TAG, "copyFile: ", ex)
+            }
+        }
+    }
+
     private fun serveUploadAvatar(session: IHTTPSession): Response {
         if (session.method != Method.POST) {
             return newFixedLengthResponse(Response.Status.METHOD_NOT_ALLOWED, "text/plain", "POST only")
@@ -72,35 +103,33 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
             // ✅ 1. 解析 multipart 表单
             val files = mutableMapOf<String, String>()
             session.parseBody(files)
-            val fileName = files["avatar"] ?: return errorResponse("No file uploaded")
 
-            val tempFilePath = File(tempDir, fileName).absolutePath
-            val uploadedFile = File(tempFilePath)
-
-            if (!uploadedFile.exists()) {
-                return errorResponse("File not found in temp")
-            }
-
-            // ✅ 3. 目标目录和文件
-            val targetDir = File(uploadDir, fileName).apply { if (!exists()) mkdirs() }
-            val fileExtension = fileName.substringAfterLast(".", "jpg")
-            val newFileName = "avatar_${System.currentTimeMillis()}.$fileExtension"
-            val targetFile = File(targetDir, newFileName)
-
-            // ✅ 4. 移动文件到目标位置
-            uploadedFile.copyTo(targetFile, overwrite = true)
-            uploadedFile.delete() // 删除临时文件
-
-            val ipAddress = NetworkUtil.getLocalIpAddress(context)
-            val serverUrl = "http://$ipAddress:8080"
-            // ✅ 5. 获取文件的访问 URL
-            val fileUrl = "$serverUrl/uploads/$newFileName"
-
-            // ✅ 6. 获取 userId（从查询参数）
             val userIdStr = session.parameters["userid"]?.firstOrNull()
                 ?: session.parameters["userId"]?.firstOrNull()
             val userId = userIdStr?.toIntOrNull() ?: return errorResponse("Missing or invalid userId")
 
+            val params = session.parameters
+            var fileName = ""
+            for ((paramsKey, _) in params) {
+                //"file"是上传文件参数的key值
+                if (paramsKey.contains("avatar")) {
+                    val tmpFilePath = files[paramsKey]
+                    //可以直接拿上传的文件名保存，也可以解析一下然后自己命名保存
+                    if (tmpFilePath != null) {
+                        val tmpFile = File(tmpFilePath)
+                        //targetFile是你要保存的file，这里是保存在SD卡的根目录（需要获取文件读写权限）
+                        fileName = "user_avatar_${userId}.jpg"
+                        val targetFile = File(filesDir, fileName)
+                        Log.d(TAG,tmpFile.absoluteFile.toString() + "<>" + targetFile.absoluteFile)
+                        //a copy file methoed just what you like
+                        copyFile(tmpFile, targetFile)
+                    }
+                }
+            }
+
+            val ipAddress = NetworkUtil.getLocalIpAddress(context)
+            val serverUrl = "http://$ipAddress:8080"
+            val fileUrl = "$serverUrl/files/$fileName"
             val user = runBlocking { userDao.getUserById(userId) }
             val updatedUser = user?.copy(
                 avatarUrl = fileUrl
