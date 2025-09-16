@@ -1,11 +1,9 @@
 // MainActivity.kt
 package com.lcurase.chips.util
 
-import android.annotation.SuppressLint
 import android.os.Bundle
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.ImageView
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.*
@@ -62,20 +60,26 @@ class MainActivity : ComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("德扑筹码管理系统", style = MaterialTheme.typography.h6, color = Color.Black)
-
-                Button(
-                    onClick = {
-                        if (ipAddress == null) {
-                            Toast.makeText(context, "无法获取本机IP，请连接Wi-Fi", Toast.LENGTH_SHORT).show()
-                            return@Button
-                        }
-                        val url = "http://$ipAddress:$serverPort"
-                        qrBitmap = QRCodeUtil.generate(url)
-                        showQrDialog = true
-                    }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("生成房间二维码")
+                    Text("筹码管理系统", style = MaterialTheme.typography.h6, color = Color.Black)
+                    Spacer(modifier = Modifier.width(20.dp))
+                    Button(
+                        onClick = {
+                            if (ipAddress == null) {
+                                Toast.makeText(context, "无法获取本机IP，请连接Wi-Fi", Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
+                            val url = "http://$ipAddress:$serverPort"
+                            qrBitmap = QRCodeUtil.generate(url)
+                            showQrDialog = true
+                        }
+                    ) {
+                        Text("生成房间二维码")
+                    }
+
                 }
 
                 // 内嵌 WebView 显示当前页面
@@ -108,19 +112,25 @@ class MainActivity : ComponentActivity() {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(0.dp, 20.dp),
                         ) {
-                            Image(
-                                bitmap = qrBitmap!!.asImageBitmap(),
-                                contentDescription = "QR Code",
-                                modifier = Modifier.height(250.dp).width(250.dp),
-                                contentScale = ContentScale.Fit
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
                             Text(
                                 text = "请使用其他设备浏览器扫描",
                                 color = Color.Gray
                             )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Box(modifier = Modifier.size(100.dp)) {
+                                Image(
+                                    bitmap = qrBitmap!!.asImageBitmap(),
+                                    contentDescription = "QR Code",
+                                    modifier = Modifier
+                                        .height(250.dp)
+                                        .width(250.dp),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
                         }
                     },
                     confirmButton = {
