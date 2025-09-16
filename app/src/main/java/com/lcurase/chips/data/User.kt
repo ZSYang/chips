@@ -1,4 +1,4 @@
-package com.lcurase.chips.data
+package com.lcurase.chips.util.com.lcurase.chips.data
 
 // data/User.kt
 import androidx.room.Entity

@@ -1,4 +1,4 @@
-package com.lcurase.chips.data
+package com.lcurase.chips.util.com.lcurase.chips.data
 
 // data/UserDao.kt
 import androidx.room.*
@@ -20,4 +20,7 @@ interface UserDao {
 
     @Query("DELETE FROM users WHERE id = :id")
     suspend fun deleteById(id: Int)
+
+    @Query("SELECT * FROM users WHERE id = :id")
+    suspend fun getUserById(id: Int): User?
 }
