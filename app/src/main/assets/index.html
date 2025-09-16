@@ -248,6 +248,10 @@
         let currentUser = null;
         let allUsers = [];
         let serverUrl = window.serverUrl || 'http://192.168.1.100:8080';
+        let userId = localStorage.getItem('userId') || '';
+        if (userId == "") {
+            userId = -1;
+        }
         function showToast(message) {
             if (typeof Android !== 'undefined' && Android.showToast) {
                 Android.showToast(message);
@@ -257,10 +261,6 @@
         }
         const updateName = () => {
             const userNameInput = document.getElementById('userName');
-            let userId = localStorage.getItem('userId') || '';
-            if (userId == "") {
-                userId = -1;
-            }
             const uploadName = async (newName) => {
                 try {
                     const response = await fetch(serverUrl + '/api/update-name', {
@@ -275,7 +275,7 @@
                     });
                     if (response.ok) {
                         var data = await response.json();
-                        const userId = data.userId;
+                        userId = data.userId;
                         userNameInput.value = userId + "__________" + data.name;
                         localStorage.setItem('userId', userId);
                         console.log('姓名更新成功', data);
@@ -304,6 +304,7 @@
         async function uploadAvatar(file) {
             const formData = new FormData();
             formData.append('avatar', file);
+            formData.append('userId', userId);
             try {
                 const response = await fetch(`${serverUrl}/api/upload-avatar`, {
                     method: 'POST',
@@ -366,16 +367,13 @@
             const currentOrigin = `${window.location.protocol}//${window.location.host}`;
             serverUrl = window.serverUrl || currentOrigin || 'http://192.168.1.100:8080';
             try {
-                let userId = localStorage.getItem('userId') || '';
-                if (userId == "") {
-                    userId = -1;
-                }
                 const res = await fetch(serverUrl + '/api/user?userId=' + userId);
                 let user = await res.json();
                 if (user == null) return;
 
                 currentUser = user;
-
+                userId = user.id;
+                localStorage.setItem('userId', userId);
                 // 更新当前用户信息
                 document.getElementById('userAvatar').src = currentUser.avatarUrl;
                 document.getElementById('userName').value = currentUser.name;
