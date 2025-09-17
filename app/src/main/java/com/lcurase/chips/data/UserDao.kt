@@ -13,7 +13,7 @@ interface UserDao {
     suspend fun getUsersSync(): List<User>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(user: User)
+    suspend fun insert(user: User): Long
 
     @Update
     suspend fun update(user: User)
@@ -23,4 +23,7 @@ interface UserDao {
 
     @Query("SELECT * FROM users WHERE id = :id")
     suspend fun getUserById(id: Int): User?
+
+    @Query("DELETE FROM users")
+    suspend fun deleteUsers()
 }

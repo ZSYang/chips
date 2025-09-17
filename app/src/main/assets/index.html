@@ -259,11 +259,19 @@
                 alert(message);
             }
         }
+        function log(...m) {
+            let message = m.join(' ');
+            if (typeof Android !== 'undefined' && Android.log) {
+                Android.log(message);
+            } else {
+                console.log(message);
+            }
+        }
         const updateName = () => {
             const userNameInput = document.getElementById('userName');
             const uploadName = async (newName) => {
                 try {
-                    const response = await fetch(serverUrl + '/api/update-name', {
+                    const response = await fetch(serverUrl + '/api/update', {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
@@ -275,12 +283,9 @@
                     });
                     if (response.ok) {
                         var data = await response.json();
-                        userId = data.userId;
-                        userNameInput.value = userId + "__________" + data.name;
-                        localStorage.setItem('userId', userId);
-                        console.log('姓名更新成功', data);
+                        // userNameInput.value = userId + "__________" + data.name;
+                         loadUsers(true); // 刷新用户name
                     } else {
-                        console.error('更新失败:', await response.text());
                         showToast('更新失败，请重试');
                     }
                 } catch (error) {
@@ -311,10 +316,13 @@
                     body: formData
                 });
 
+                showToast(response)
                 if (response.ok) {
                     const result = await response.json();
                     showToast("上传成功"+JSON.stringify(result));
-                    document.getElementById('userAvatar').src = result.url;
+                    // document.getElementById('userAvatar').src = result.url;
+
+                    loadUsers(true); // 刷新avatar
                 } else {
                     showToast("上传失败" + await response.text());
                 }
@@ -335,7 +343,7 @@
 
             const reader = new FileReader();
             reader.onload = function (e) {
-                document.getElementById('avatarImg').src = e.target.result;
+                document.getElementById('userAvatar').src = e.target.result;
             };
             reader.readAsDataURL(file);
 
@@ -344,7 +352,7 @@
 
         function selectAvatar() {
             if (typeof Android !== 'undefined') {
-                Android.selectImage(); // 调用原生方法
+                Android.selectImage(userId); // 调用原生方法
                 return;
             }
             // 如果是浏览器，触发文件选择
@@ -356,14 +364,14 @@
             }
         }
 
-        // 由 Android 调用：更新头像 URL
-        function updateAvatarUrl(newUrl) {
-            const fullUrl = newUrl + '?t=' + new Date().getTime(); // 加时间戳防止缓存
-            document.getElementById('userAvatar').src = fullUrl;
-            currentUser.avatarUrl = fullUrl;
-        }
+        // // 由 Android 调用：更新头像 URL
+        // function updateAvatarUrl(newUrl) {
+        //     const fullUrl = newUrl + '?t=' + new Date().getTime(); // 加时间戳防止缓存
+        //     document.getElementById('userAvatar').src = fullUrl;
+        //     currentUser.avatarUrl = fullUrl;
+        // }
 
-        async function loadUsers() {
+        async function loadUsers(flag) {
             const currentOrigin = `${window.location.protocol}//${window.location.host}`;
             serverUrl = window.serverUrl || currentOrigin || 'http://192.168.1.100:8080';
             try {
@@ -375,9 +383,11 @@
                 userId = user.id;
                 localStorage.setItem('userId', userId);
                 // 更新当前用户信息
-                document.getElementById('userAvatar').src = currentUser.avatarUrl;
-                document.getElementById('userName').value = currentUser.name;
-                document.getElementById('userScore').textContent = currentUser.personalScore;
+                if (flag) {
+                    document.getElementById('userAvatar').src = currentUser.avatarUrl+ '?t=' + new Date().getTime();;
+                    document.getElementById('userName').value = userId + '___' + currentUser.name;
+                    document.getElementById('userScore').textContent = currentUser.personalScore;
+                }
 
                 // 计算桌面积分
                 // const total = allUsers.reduce((sum, u) => sum + u.personalScore, 0);
@@ -456,7 +466,7 @@
         }
 
         // 初始化加载
-        loadUsers();
+        loadUsers(true);
         let interval;
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {

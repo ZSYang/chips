@@ -1,6 +1,7 @@
 // MainActivity.kt
 package com.lcurase.chips.util.com.lcurase.chips
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -28,17 +29,21 @@ import androidx.compose.ui.layout.ContentScale
 import com.lcurase.chips.server.MyHttpServer
 import com.lcurase.chips.util.NetworkUtil
 import com.lcurase.chips.util.QRCodeUtil
+import com.lcurase.chips.util.com.lcurase.chips.data.AppDatabase
 import com.lcurase.chips.util.com.lcurase.chips.data.UserDao
-import com.lcurase.chips.util.com.lcurase.chips.data.UserDatabase
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.io.FileOutputStream
 import java.lang.ref.WeakReference
 
 class MainActivity : ComponentActivity() {
 
+    private val TAG = "MainActivity"
+    private var currentAvatarUserId: Int = -1
     private lateinit var httpServer: MyHttpServer
     private var serverPort = 8080
     private var showQrDialog by mutableStateOf(false)
@@ -49,10 +54,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var context: Context
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val db = UserDatabase.getInstance(this)
-        userDao = db.userDao() // ✅ 赋值给成员变量
-
         context = this
+        userDao = AppDatabase.getDatabase(this).userDao()
+
         // 启动本地服务器
         try {
             httpServer = MyHttpServer(this, serverPort)
@@ -68,13 +72,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 1001 && resultCode == Activity.RESULT_OK && data != null) {
             val uri = data.data ?: return
 
-            // 假设当前用户 ID 是 1（你可根据登录逻辑动态获取）
-            val userId = 1
+            val userId = currentAvatarUserId
+            Log.d(TAG, "onActivityResult: $currentAvatarUserId")
+            if (userId == -1) {
+                Log.e(TAG, "❌ 未设置用户ID")
+                return
+            }
 
             try {
                 // 1. 读取图片流
@@ -82,23 +91,21 @@ class MainActivity : ComponentActivity() {
                     val bytes = input?.readBytes() ?: return
 
                     // 2. 保存到 filesDir/user_avatar_1.jpg
-                    val fileName = "user_avatar_${userId}.jpg"
+                    val fileName = "avatar${userId}.jpg"
                     val file = File(filesDir, fileName)
                     FileOutputStream(file).use { output ->
                         output.write(bytes)
                     }
-
                     // 3. 构造可访问的 URL
-                    val imageUrl = "http://localhost:8080/files/$fileName"
-
+                    val imageUrl = "http://localhost:$serverPort/files/$fileName"
                     // 4. 更新数据库中的 avatarUrl
                     updateAvatarInDatabase(userId, imageUrl)
-
                     // 5. 通知所有客户端刷新头像（通过 JS）
-                    runOnUiThread {
-                        webView.evaluateJavascript("updateAvatarUrl('$imageUrl')", null)
-                    }
+//                    runOnUiThread {
+//                        webView.evaluateJavascript("updateAvatarUrl('$imageUrl')", null)
+//                    }
 
+                    webView.evaluateJavascript("loadUsers(true);", null)
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -108,8 +115,9 @@ class MainActivity : ComponentActivity() {
 
     // 更新数据库
     private fun updateAvatarInDatabase(userId: Int, imageUrl: String) {
-        GlobalScope.launch(Dispatchers.IO) {
+        runBlocking launch@{
             val user = userDao.getUserById(userId) ?: return@launch
+            Log.d(TAG, "updateAvatarInDatabase: $userId $imageUrl")
             userDao.update(user.copy(avatarUrl = imageUrl))
         }
     }
@@ -119,8 +127,9 @@ class MainActivity : ComponentActivity() {
         private val activityRef: WeakReference<MainActivity> = WeakReference(activity)
 
         @JavascriptInterface
-        fun selectImage() {
+        fun selectImage(userId: Int) {
             val activity = activityRef.get() ?: return
+            activity.currentAvatarUserId = userId
             val intent = Intent(Intent.ACTION_GET_CONTENT)
             intent.type = "image/*"
             activity.startActivityForResult(intent, 1001)
@@ -131,8 +140,14 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
             Log.d(TAG, "showToast: $message")
         }
+
+        @JavascriptInterface
+        fun log(message: String) {
+            Log.d(TAG, "log: $message")
+        }
     }
 
+    @SuppressLint("SetJavaScriptEnabled")
     @Composable
     fun PokerChipsApp() {
         val context = LocalContext.current
@@ -164,14 +179,14 @@ class MainActivity : ComponentActivity() {
                 Box(modifier = Modifier.weight(1f)) {
                     val localIp = ipAddress ?: "localhost"
                     val url = "http://$localIp:$serverPort"
-
+                    Log.d(TAG, "PokerChipsApp: $url")
                     AndroidView(
                         factory = { ctx ->
                             WebView(ctx).apply {
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
 //                                webViewClient = WebViewClient()
-                                webViewClient = object: WebViewClient() {
+                                webViewClient = object : WebViewClient() {
                                     override fun onPageFinished(view: WebView?, url: String?) {
                                         super.onPageFinished(view, url)
                                         val js = "window.serverUrl = 'http://$localIp:$serverPort';"
