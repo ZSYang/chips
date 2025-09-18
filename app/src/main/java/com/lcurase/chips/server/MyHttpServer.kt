@@ -23,23 +23,70 @@ import kotlin.math.abs
 class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
 
     private val TAG: String = "MyHttpServer"
-    private val userDao = AppDatabase.getDatabase(context).userDao()
+    private val userDao = AppDatabase.getUserDatabase(context).userDao()
+    private val recordDao = AppDatabase.getUserDatabase(context).recordDao()
     private val filesDir: File = context.filesDir
 
+    private val prefs by lazy {
+        context.getSharedPreferences("MyHttpServerPrefs", Context.MODE_PRIVATE)
+    }
+
+    private val TEMP_TOTAL_KEY = "temp_total_key"
+
+    private fun getTempTotalFromPrefs(): Int {
+        return prefs.getInt(TEMP_TOTAL_KEY, 0) // 默认为 0
+    }
+
+    private var tempTotal: Int = getTempTotalFromPrefs() // 启动时从 SP 读取
+
+    fun editTempTotal(delta: Int) {
+        tempTotal += delta
+        saveTempTotal()
+    }
+
+    fun clearTempTotal() {
+        tempTotal = 0
+        saveTempTotal()
+    }
+
+    // 🔍 获取当前 tempTotal
+    fun getCurrentTempTotal(): Int {
+        return tempTotal
+    }
+
+    // 💾 保存到 SharedPreferences
+    private fun saveTempTotal() {
+        prefs.edit()
+            .putInt(TEMP_TOTAL_KEY, tempTotal)
+            .apply()
+    }
+
     override fun serve(session: IHTTPSession): Response? {
-        return when (session.uri) {
-            "/" -> serveHtml()
-            "/api/user" -> serveUserJson(session)
-            "/api/users" -> serveUsersJson()
-            "/api/deleteUsers" -> deleteUsers()
-            "/api/update" -> handleUpdate(session)
-            "/api/upload-avatar" -> serveUploadAvatar(session)
-            else -> {
-                if (session.uri.startsWith("/files/")) {
-                    return serveFile(session.uri)
+        try {
+            return when (session.uri) {
+                "/" -> serveHtml()
+                "/api/user" -> serveUserJson(session)
+                "/api/users" -> serveUsersJson()
+                "/api/deleteUsers" -> deleteUsers()
+                "/api/update" -> handleUpdate(session)
+                "/api/upload-avatar" -> serveUploadAvatar(session)
+                "/api/logs" -> fetchLogs()
+                "/api/clear" -> clearData()
+                "/api/rank" -> fetchRank()
+                else -> {
+                    if (session.uri.startsWith("/files/")) {
+                        return serveFile(session.uri)
+                    }
+                    newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not Found")
                 }
-                newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not Found")
             }
+        } catch (e: Exception) {
+            Log.e(TAG, "serve: ", e)
+            return newFixedLengthResponse(
+                Response.Status.INTERNAL_ERROR,
+                "text/plain",
+                "Server Error"
+            );
         }
     }
 
@@ -88,14 +135,72 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
                 fis?.close()
                 fos?.close()
             } catch (ex: Exception) {
-                android.util.Log.e(TAG, "copyFile: ", ex)
+                Log.e(TAG, "copyFile: ", ex)
             }
         }
     }
 
+    private fun fetchRank(): Response {
+        return try {
+           val users = runBlocking {
+                userDao.getUsersSync().sortedBy { it.personalScore }
+            }
+
+            val rankList = users.mapIndexed { index, user ->
+                mapOf(
+                    "rank" to (index + 1),           // 排名（从1开始）
+                    "id" to user.id,
+                    "name" to user.name,
+                    "personalScore" to user.personalScore,
+                    "avatarUrl" to user.avatarUrl
+                )
+            }
+
+            jsonResponse(mapOf(
+                "status" to "success",
+                "total" to users.size,
+                "data" to rankList
+            ))
+        } catch (e: Exception) {
+            Log.e(TAG, "获取排行榜失败", e)
+            errorResponse("获取排行榜失败: ${e.message}")
+        }
+    }
+
+    private fun clearData(): Response {
+        return try {
+            runBlocking {
+                recordDao.deleteLogs()
+                userDao.deleteUsers()
+                clearTempTotal()
+            }
+
+            jsonResponse(
+                mapOf(
+                    "message" to "所有数据已清空",
+                    "status" to "success"
+                )
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "❌ 清空数据失败", e)
+            errorResponse("清空数据失败: ${e.message}")
+        }
+    }
+
+    private fun fetchLogs(): Response {
+        val logs = runBlocking {
+            recordDao.getRecentLogsWithUserInfo()
+        }
+        return jsonResponse(mapOf("logs" to logs, "total" to tempTotal))
+    }
+
     private fun serveUploadAvatar(session: IHTTPSession): Response {
         if (session.method != Method.POST) {
-            return newFixedLengthResponse(Response.Status.METHOD_NOT_ALLOWED, "text/plain", "POST only")
+            return newFixedLengthResponse(
+                Response.Status.METHOD_NOT_ALLOWED,
+                "text/plain",
+                "POST only"
+            )
         }
 
         try {
@@ -104,7 +209,8 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
 
             val userIdStr = session.parameters["userid"]?.firstOrNull()
                 ?: session.parameters["userId"]?.firstOrNull()
-            val userId = userIdStr?.toIntOrNull() ?: return errorResponse("Missing or invalid userId")
+            val userId =
+                userIdStr?.toLongOrNull() ?: return errorResponse("Missing or invalid userId")
 
             val params = session.parameters
             var fileName = ""
@@ -154,55 +260,78 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
             return newFixedLengthResponse(Response.Status.METHOD_NOT_ALLOWED, MIME_PLAINTEXT, "")
         }
         return try {
-
-//            val body = session.inputStream.bufferedReader().use { it.readText() }
-//            Log.d(TAG, "📄 请求体内容: '$body'") // 看看是不是空字符串
-//            if (body.isEmpty()) {
-//                Log.e(TAG, "⚠️ 请求体为空！可能是前端没传数据，或 Content-Type 不对")
-//            }
-//            val json = JSONObject(body)
             session.headers["content-type"] = "text/plain; charset=UTF-8"
             val files: Map<String, String> = HashMap()
             session.parseBody(files)
             val body =
-                files["postData"] ?: return newFixedLengthResponse(Response.Status.METHOD_NOT_ALLOWED, MIME_PLAINTEXT, "")
+                files["postData"] ?: return newFixedLengthResponse(
+                    Response.Status.METHOD_NOT_ALLOWED,
+                    MIME_PLAINTEXT,
+                    ""
+                )
             val json = JSONObject(body)
-            val userId = json.getInt("userId")
-            val delta = json.optInt("delta", 0) // 正数为“收回”，负数为“支出”
+            val userId = json.getLong("userId")
+            var delta = json.optInt("delta", 0)
             val name = json.optString("name", "-1") // 可选字段，默认值
-
+            val type = json.optString("type", "")  // reclaim-收回 borrow-借贷 spend-支出
             var user = runBlocking { userDao.getUserById(userId) }
 
-            if (name != "-1") {
-                user = user?.copy(name = name)
-            }
-            if (delta != 0) {
-                val now = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-                val action = if (delta > 0) "收回" else "支出"
-                val logEntry = "$now  $name $action ${abs(delta)}\n"
-
-                user = user?.copy(
-                    personalScore = user.personalScore + delta,
-                    spent = if (delta < 0) user.spent + abs(delta) else user.spent,
-                    reclaimed = if (delta > 0) user.reclaimed + delta else user.reclaimed,
-                    logs = (user.logs ?: "") + logEntry
+            if (user == null) {
+                val newUser = User(
+                    name = "匿名用户",
+                    avatarUrl = "", // 可以后续设置
+                    personalScore = 0, // 初始分就是 delta
                 )
+                var id: Long = -1
+                runBlocking {
+                    id = userDao.insert(newUser)
+                    Log.d(TAG, "insert user: $id")
+                }
+                user = newUser.copy(id = id)
+            }
+
+            if (name != "-1") {
+                user = user.copy(name = name)
+            }
+            if (delta != 0 && type != "") {
+                val action =
+                    if (type == "reclaim") "收回" else if (type == "spend") "支出" else "借贷"
+                val logEntry = " $action ${abs(delta)}"
+
+                if (type == "spend") {
+                    delta = -delta
+                }
+                user = user.copy(
+                    personalScore = user.personalScore + delta,
+                )
+
+                runBlocking {
+                    if (type != "borrow") {
+                        Log.d(TAG, "handleUpdate: $delta")
+                        if (type == "spend") {
+                            editTempTotal(abs(delta))
+                        } else {
+                            editTempTotal(-abs(delta))
+                        }
+
+                    }
+                    val record = com.lcurase.chips.util.com.lcurase.chips.data.Record(
+                        spent = delta,
+                        uid = userId,
+                        total = tempTotal,
+                        logMessage = logEntry,
+                    )
+                    recordDao.insert(record)
+                }
             }
 
             runBlocking {
-                if (user != null) {
-                    userDao.update(user)
-                }
+                userDao.update(user)
             }
             val responseData = JSONObject().apply {
-                if (user != null) {
-                    put("id", user.id)
-                    put("name", user.name)
-                    put("personalScore", user.personalScore)
-                    put("spent", user.spent)
-                    put("reclaimed", user.reclaimed)
-                    put("logs", user.logs)
-                }
+                put("id", user.id)
+                put("name", user.name)
+                put("personalScore", user.personalScore)
             }
 
             // 返回成功
@@ -227,7 +356,7 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
             ?: queryParams["userId"]?.firstOrNull()         // 或支持驼峰
             ?: queryParams["user_id"]?.firstOrNull()
 
-        val userId = userIdStr?.toIntOrNull()
+        val userId = userIdStr?.toLongOrNull()
         var user: User? = try {
             runBlocking {
                 userId?.let { userDao.getUserById(it) } // ✅ 返回的是 User? (可能是 null)
@@ -242,9 +371,6 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
                 name = "匿名用户",
                 avatarUrl = "", // 可以后续设置
                 personalScore = 0, // 初始分就是 delta
-                spent = 0,
-                reclaimed = 0,
-                logs = ""
             )
             var id: Long = -1
             runBlocking {
@@ -304,9 +430,6 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
             json.name("name").value(it.name)
             json.name("avatarUrl").value(it.avatarUrl)
             json.name("personalScore").value(it.personalScore)
-            json.name("spent").value(it.spent)
-            json.name("reclaimed").value(it.reclaimed)
-            json.name("logs").value(it.logs)
             json.endObject()
         }
         json.endArray()
@@ -322,9 +445,6 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
         json.name("name").value(user.name)
         json.name("avatarUrl").value(user.avatarUrl)
         json.name("personalScore").value(user.personalScore)
-        json.name("spent").value(user.spent)
-        json.name("reclaimed").value(user.reclaimed)
-        json.name("logs").value(user.logs)
         json.endObject()
         json.close()
         return writer.toString()

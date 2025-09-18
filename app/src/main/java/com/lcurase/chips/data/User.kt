@@ -10,7 +10,4 @@ data class User(
     val name: String,
     val avatarUrl: String = "https://ui-avatars.com/api/?name=$name",
     var personalScore: Int = 0,
-    var spent: Int = 0,
-    var reclaimed: Int = 0,
-    var logs: String = "" // 简单用字符串存日志，实际可用外键表
 )

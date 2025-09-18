@@ -1,5 +1,10 @@
 pluginManagement {
     repositories {
+        maven("https://maven.aliyun.com/repository/public")
+        maven("https://maven.aliyun.com/repository/google")
+        maven("https://maven.aliyun.com/repository/gradle-plugin")
+        maven("https://maven.aliyun.com/repository/public")
+        maven("https://maven.aliyun.com/repository/jcenter")
         google {
             content {
                 includeGroupByRegex("com\\.android.*")
@@ -14,8 +19,17 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        google()
+        // ✅ 只使用阿里云镜像（替代 mavenCentral 和 google）
+        maven("https://maven.aliyun.com/repository/public") {
+            name = "AliyunCentral"
+            // 包含所有来自 Maven Central 的包
+        }
+        maven("https://maven.aliyun.com/repository/google") {
+            name = "AliyunGoogle"
+        }
+
         mavenCentral()
+        google()
     }
 }
 

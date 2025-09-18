@@ -12,6 +12,27 @@
             background: #f8f8f8;
         }
 
+        .flex {
+            display: flex;
+        }
+
+        .center {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .aCenter {
+            align-items: center;
+        }
+
+        .jCenter {
+            justify-content: center;
+        }
+
+        .jCenter {
+            justify-content: flex-start;
+        }
         .header {
             display: flex;
             align-items: center;
@@ -84,6 +105,8 @@
             font-size: 0.9em;
             color: #555;
             white-space: pre-line;
+            height: 180px;
+            overflow: auto;
         }
 
         .rank-item {
@@ -128,6 +151,15 @@
         .btn-spend {
             background: #f44336;
             color: white;
+        }
+
+        .rank {
+            color: #f44336;
+        }
+
+        .borrow {
+            color: #2196f3;
+            margin-left: 5px;
         }
 
         /* 弹窗样式 */
@@ -194,8 +226,11 @@
     <div class="header">
         <img id="userAvatar" class="avatar" src="" alt="" onclick="selectAvatar()">
         <div class="user-info">
+            <div class="flex jStart">
+                <a class="rank" onclick="openRankModal()">积分排行</a>
+                <a class="borrow" onclick="openModal('borrow')">借贷</a>
+            </div>
             <input id="userName" placeholder="请输入姓名" />
-            <div class="score">个人积分: <span id="userScore">0</span></div>
         </div>
     </div>
 
@@ -209,14 +244,14 @@
 
         <!-- 积分排行 -->
         <div class="stat-card">
-            <div class="stat-title">积分排行</div>
-            <div id="rankList" style="margin-top: 8px; font-size: 0.9em; text-align: left;"></div>
+            <div class="stat-title">个人积分</div>
+            <div class="stat-value" id="userScore">0</div>
         </div>
     </div>
 
     <!-- 日志 -->
     <div class="section">
-        <h3>操作日志</h3>
+        <span style="font-weight: bold;">操作日志</span>
         <div id="logs" class="log-entry"></div>
     </div>
 
@@ -228,19 +263,30 @@
         </div>
     </div>
     <!-- 弹窗 -->
-    <div id="modal" class="modal-overlay">
-        <div class="modal">
+    <div id="modal" class="modal-overlay" onclick="handleModalClick(event)">
+        <div class="modal" onclick="event.stopPropagation()">
             <h3 id="modalTitle">选择金额</h3>
             <input type="number" id="amountInput" class="amount-input" value="0">
             <div class="quick-buttons">
+                <button type="button" class="quick-btn" onclick="setAmount(1)">1</button>
+                <button type="button" class="quick-btn" onclick="setAmount(2)">2</button>
+                <button type="button" class="quick-btn" onclick="setAmount(5)">5</button>
+                <button type="button" class="quick-btn" onclick="setAmount(10)">10</button>
+                <button type="button" class="quick-btn" onclick="setAmount(20)">20</button>
+                <button type="button" class="quick-btn" onclick="setAmount(50)">50</button>
                 <button type="button" class="quick-btn" onclick="setAmount(100)">100</button>
-                <button type="button" class="quick-btn" onclick="setAmount(500)">500</button>
-                <button type="button" class="quick-btn" onclick="setAmount(1000)">1000</button>
-                <button type="button" class="quick-btn" onclick="setAmount(5000)">5000</button>
             </div>
             <button class="confirm-btn" onclick="submitAmount()">确认</button>
         </div>
     </div>
+
+    <div id="modalrank" class="modal-overlay" onclick="handleModalClick(event)">
+        <div class="modal" onclick="event.stopPropagation()">
+            <h3 id="modalTitle">积分排行</h3>
+            <ul id="rankList"></ul>
+        </div>
+    </div>
+
     <!-- 隐藏的文件输入框 -->
     <input type="file" id="avatarInput" accept="image/*" style="display: none;"
         onchange="handleAvatarSelected(this.files)" />
@@ -256,7 +302,7 @@
             if (typeof Android !== 'undefined' && Android.showToast) {
                 Android.showToast(message);
             } else {
-                alert(message);
+                console.log(message);
             }
         }
         function log(...m) {
@@ -267,6 +313,7 @@
                 console.log(message);
             }
         }
+
         const updateName = () => {
             const userNameInput = document.getElementById('userName');
             const uploadName = async (newName) => {
@@ -283,8 +330,7 @@
                     });
                     if (response.ok) {
                         var data = await response.json();
-                        // userNameInput.value = userId + "__________" + data.name;
-                         loadUsers(true); // 刷新用户name
+                        loadUsers(true); // 刷新用户name
                     } else {
                         showToast('更新失败，请重试');
                     }
@@ -319,7 +365,7 @@
                 showToast(response)
                 if (response.ok) {
                     const result = await response.json();
-                    showToast("上传成功"+JSON.stringify(result));
+                    showToast("上传成功" + JSON.stringify(result));
                     // document.getElementById('userAvatar').src = result.url;
 
                     loadUsers(true); // 刷新avatar
@@ -371,7 +417,7 @@
         //     currentUser.avatarUrl = fullUrl;
         // }
 
-        async function loadUsers(flag) {
+        async function loadUsers() {
             const currentOrigin = `${window.location.protocol}//${window.location.host}`;
             serverUrl = window.serverUrl || currentOrigin || 'http://192.168.1.100:8080';
             try {
@@ -382,42 +428,127 @@
                 currentUser = user;
                 userId = user.id;
                 localStorage.setItem('userId', userId);
-                // 更新当前用户信息
-                if (flag) {
-                    document.getElementById('userAvatar').src = currentUser.avatarUrl+ '?t=' + new Date().getTime();;
-                    document.getElementById('userName').value = userId + '___' + currentUser.name;
-                    document.getElementById('userScore').textContent = currentUser.personalScore;
-                }
-
-                // 计算桌面积分
-                // const total = allUsers.reduce((sum, u) => sum + u.personalScore, 0);
-                // document.getElementById('totalScore').textContent = total;
-
-                // 更新排行榜（按积分降序）
-                //     const sortedUsers = allUsers.sort((a, b) => b.personalScore - a.personalScore);
-                //     const rankListEl = document.getElementById('rankList');
-                //     rankListEl.innerHTML = sortedUsers.map((u, i) => `
-                //     <div class="rank-item">
-                //         <span class="rank-name">${i + 1}. ${u.name}</span>
-                //         <span class="rank-score">${u.personalScore}</span>
-                //     </div>
-                // `).join('');
-
-                // 更新日志
-                // document.getElementById('logs').textContent = currentUser.logs || '暂无日志';
-
+                document.getElementById('userAvatar').src = currentUser.avatarUrl + '?t=' + new Date().getTime();;
+                document.getElementById('userName').value = currentUser.name;
+                document.getElementById('userScore').textContent = currentUser.personalScore;
             } catch (e) {
                 showToast("加载失败" + e.message);
             }
         }
+
+        const loadLogs = async () => {
+            const currentOrigin = `${window.location.protocol}//${window.location.host}`;
+            serverUrl = window.serverUrl || currentOrigin || 'http://192.168.1.100:8080';
+
+            try {
+                const res = await fetch(serverUrl + '/api/logs');
+                if (!res.ok) throw new Error('网络错误');
+
+                let data = await res.json();
+                const total = data.total || 0;
+                document.getElementById('totalScore').textContent = total;
+
+                const logs = data.logs || [];
+                const logsContainer = document.getElementById('logs');
+                logsContainer.innerHTML = ''; // 清空旧内容
+
+                if (logs.length === 0) {
+                    logsContainer.textContent = '暂无日志';
+                    return;
+                }
+
+                // 逐条生成 HTML
+                logs.forEach(l => {
+                    // ✅ 格式化时间戳（毫秒）
+                    const date = new Date(l.timestamp);
+                    const timeStr =
+                        // date.getFullYear() + '-' +
+                        // String(date.getMonth() + 1).padStart(2, '0') + '-' +
+                        // String(date.getDate()).padStart(2, '0') + ' ' +
+                        String(date.getHours()).padStart(2, '0') + ':' +
+                        String(date.getMinutes()).padStart(2, '0') + ':' +
+                        String(date.getSeconds()).padStart(2, '0');
+                    // ✅ 创建日志项
+                    const logItem = document.createElement('div');
+                    logItem.className = 'flex aCenter';
+                    logItem.style.margin = '8px 0';
+                    logItem.style.padding = '6px';
+                    logItem.style.borderBottom = '1px solid #eee';
+                    logItem.style.fontSize = '14px';
+                    logItem.style.height = '20px';
+                    // ✅ 拼接内容：时间 + 头像 + 名字 + logMessage
+                    logItem.innerHTML = `
+                
+                    <span style="color: #666; font-size: 12px;">${timeStr}</span>
+                     <img src="${l.userAvatar || 'https://via.placeholder.com/20'}" 
+                     alt="avatar" 
+                     style="width: 20px; height: 20px; border-radius: 50%; margin: 0 6px; vertical-align: middle;">
+                    <strong>${l.userName || '未知用户'}</strong>
+                    <span>${l.logMessage || ''}</span>
+            `;
+
+                    logsContainer.appendChild(logItem);
+                });
+            } catch (err) {
+                console.error('加载日志失败:', err);
+                document.getElementById('logs').textContent = '加载日志失败';
+            }
+        };
+
+        const openRankModal = async () => {
+            const currentOrigin = `${window.location.protocol}//${window.location.host}`;
+            serverUrl = window.serverUrl || currentOrigin || 'http://192.168.1.100:8080';
+            try {
+                const res = await fetch(serverUrl + '/api/rank');
+                const data = await res.json();
+
+                const list = document.getElementById('rankList');
+                list.innerHTML = data.data.map(user => `
+                    <li style="margin: 8px 0; display: flex; align-items: center;">
+                        <span style="min-width: 30px;">第${user.rank}名</span>
+                        ${user.avatarUrl ?
+                                        `<img src="${user.avatarUrl}" 
+                                style="width: 40px; height: 40px; border-radius: 50%; margin-right: 12px; object-fit: cover;" 
+                                alt="${user.name}" 
+                                onerror="this.src='/images/default-avatar.png'; this.onerror=null;">` :
+                                        `<div style="width: 40px; height: 40px; background: #ccc; border-radius: 50%; 
+                                        display: flex; align-items: center; justify-content: center; 
+                                        font-size: 18px; color: #666; margin-right: 12px;">
+                                ${user.name.charAt(0).toUpperCase()}
+                            </div>`
+                                    }
+                        <strong>${user.name}</strong> 
+                        <span style="color: #e91e63; margin-left: 8px;">(${user.personalScore} 积分)</span>
+                    </li>
+                `).join('');
+
+                document.getElementById('modalrank').style.display = 'block';
+            } catch (e) {
+                showToast("用户未加载");
+                return;
+            }
+
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modal').style.display = 'flex';
+        };
 
         function openModal(type) {
             if (!currentUser) {
                 showToast("用户未加载");
                 return;
             }
-            document.getElementById('modalTitle').textContent =
-                type === 'reclaim' ? '收回筹码' : '支出筹码';
+            let title = '';
+            if (type === 'borrow') {
+                title = "借贷筹码";
+            } else if (type === 'reclaim') {
+                title = "收回筹码";
+            } else if (type === 'spend') {
+                title = "支出筹码";
+            } else {
+                showToast("未知操作");
+                return;
+            }
+            document.getElementById('modalTitle').textContent = title;
             document.getElementById('amountInput').value = '0';
             document.getElementById('modal').style.display = 'flex';
             document.getElementById('amountInput').dataset.type = type;
@@ -437,15 +568,14 @@
                 return;
             }
 
-            const delta = type === 'reclaim' ? amount : -amount;
-
             try {
                 const res = await fetch(serverUrl + '/api/update', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        userId: currentUser.id,
-                        delta: delta
+                        userId: userId,
+                        delta: amount,
+                        type: type
                     })
                 });
 
@@ -463,19 +593,30 @@
 
         function closeModal() {
             document.getElementById('modal').style.display = 'none';
+            document.getElementById('modalrank').style.display = 'none';
+        }
+
+        function handleModalClick(event) {
+            if (event.target === document.getElementById('modal')) {
+                closeModal();
+            }
+            if (event.target === document.getElementById('modalrank')) {
+                closeModal();
+            }
         }
 
         // 初始化加载
         loadUsers(true);
+        // loadLogs()
         let interval;
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
                 clearInterval(interval);
             } else {
-                interval = setInterval(loadUsers, 5000); // 降低频率
+                interval = setInterval(loadLogs, 1000); // 降低频率
             }
         });
-        interval = setInterval(loadUsers, 5000);
+        interval = setInterval(loadLogs, 1000);
     </script>
 
 </body>
