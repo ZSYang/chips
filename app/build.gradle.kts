@@ -18,7 +18,7 @@ android {
 
     defaultConfig {
         applicationId = "com.lcurase.chips"
-        minSdk = 31
+        minSdk = 29
         targetSdk = 31
         versionCode = 1
         versionName = "1.0"

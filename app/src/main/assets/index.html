@@ -33,6 +33,7 @@
         .jCenter {
             justify-content: flex-start;
         }
+
         .header {
             display: flex;
             align-items: center;
@@ -180,13 +181,18 @@
             background: white;
             padding: 20px;
             border-radius: 10px;
-            width: 90%;
-            max-width: 300px;
+            width: 80%;
             text-align: center;
         }
 
+        #modalrank .modal {
+            height: 80%;
+            overflow: auto;
+            overflow-x: auto;
+        }
+
         .amount-input {
-            width: 100%;
+            width: calc(100% - 20px);
             padding: 10px;
             font-size: 1.2em;
             margin-bottom: 10px;
@@ -216,6 +222,11 @@
             border: none;
             border-radius: 5px;
             cursor: pointer;
+        }
+
+        #rankList {
+            padding-inline-start: 0;
+            width: max-content;
         }
     </style>
 </head>
@@ -298,6 +309,11 @@
         if (userId == "") {
             userId = -1;
         }
+
+        const replaceUrl = (val) => {
+            val = val.replace('http://localhost:8080', serverUrl);
+            return val;
+        };
         function showToast(message) {
             if (typeof Android !== 'undefined' && Android.showToast) {
                 Android.showToast(message);
@@ -331,6 +347,7 @@
                     if (response.ok) {
                         var data = await response.json();
                         loadUsers(true); // 刷新用户name
+                        loadLogs(); // 刷新日志
                     } else {
                         showToast('更新失败，请重试');
                     }
@@ -428,7 +445,7 @@
                 currentUser = user;
                 userId = user.id;
                 localStorage.setItem('userId', userId);
-                document.getElementById('userAvatar').src = currentUser.avatarUrl + '?t=' + new Date().getTime();;
+                document.getElementById('userAvatar').src = replaceUrl(currentUser.avatarUrl) + '?t=' + new Date().getTime();;
                 document.getElementById('userName').value = currentUser.name;
                 document.getElementById('userScore').textContent = currentUser.personalScore;
             } catch (e) {
@@ -480,7 +497,7 @@
                     logItem.innerHTML = `
                 
                     <span style="color: #666; font-size: 12px;">${timeStr}</span>
-                     <img src="${l.userAvatar || 'https://via.placeholder.com/20'}" 
+                     <img src="${replaceUrl(l.avatarUrl)}" 
                      alt="avatar" 
                      style="width: 20px; height: 20px; border-radius: 50%; margin: 0 6px; vertical-align: middle;">
                     <strong>${l.userName || '未知用户'}</strong>
@@ -502,27 +519,34 @@
                 const res = await fetch(serverUrl + '/api/rank');
                 const data = await res.json();
 
+                const users = data.data.sort((a, b) => {
+                    return b.personalScore - a.personalScore;
+                })
                 const list = document.getElementById('rankList');
-                list.innerHTML = data.data.map(user => `
+                list.innerHTML = users.map((user, index) => `
                     <li style="margin: 8px 0; display: flex; align-items: center;">
-                        <span style="min-width: 30px;">第${user.rank}名</span>
+                        <span style="min-width: 30px; margin-right: 5px;">${index + 1}：</span>
                         ${user.avatarUrl ?
-                                        `<img src="${user.avatarUrl}" 
+                            `<img src="${replaceUrl(user.avatarUrl)}" 
                                 style="width: 40px; height: 40px; border-radius: 50%; margin-right: 12px; object-fit: cover;" 
                                 alt="${user.name}" 
                                 onerror="this.src='/images/default-avatar.png'; this.onerror=null;">` :
-                                        `<div style="width: 40px; height: 40px; background: #ccc; border-radius: 50%; 
+                            `<div style="width: 40px; height: 40px; background: #ccc; border-radius: 50%; 
                                         display: flex; align-items: center; justify-content: center; 
                                         font-size: 18px; color: #666; margin-right: 12px;">
-                                ${user.name.charAt(0).toUpperCase()}
-                            </div>`
-                                    }
-                        <strong>${user.name}</strong> 
-                        <span style="color: #e91e63; margin-left: 8px;">(${user.personalScore} 积分)</span>
+                                    ${user.name.charAt(0).toUpperCase()}
+                            /div>` }
+                        <strong style="margin-right:5px;">${user.name}</strong> 
+                        <span style="margin-left: 8px;">(持：${user.personalScore} )</span>
+                        <span style="margin-left: 8px;">(借：${user.borrowScore})</span>
                     </li>
                 `).join('');
-
-                document.getElementById('modalrank').style.display = 'block';
+                // <span style="min-width: 30px; margin-right: 5px;">第${index + 1}名</span>
+//  <div style="display: flex; flex-direction: column;align-items: flex-start;">
+//                             <span style="margin-left: 8px;">(持有：${user.personalScore} 积分)</span>
+//                             <span style="margin-left: 8px;">(借贷：${user.borrowScore} 积分)</span>
+//                         </div>
+                document.getElementById('modalrank').style.display = 'flex';
             } catch (e) {
                 showToast("用户未加载");
                 return;
@@ -582,6 +606,7 @@
                 if (res.ok) {
                     closeModal();
                     loadUsers(); // 刷新数据
+                    loadLogs();
                 } else {
                     showToast("提交失败");
                 }
@@ -613,10 +638,10 @@
             if (document.hidden) {
                 clearInterval(interval);
             } else {
-                interval = setInterval(loadLogs, 1000); // 降低频率
+                interval = setInterval(loadLogs, 3000); // 降低频率
             }
         });
-        interval = setInterval(loadLogs, 1000);
+        interval = setInterval(loadLogs, 3000);
     </script>
 
 </body>

@@ -8,7 +8,7 @@ data class LogWithUserInfo(
     val userId: Int,
     val spent: Int,
     val userName: String,
-    val userAvatar: String,
+    val avatarUrl: String,
     val total: Int,
     val personalScore: Int,
     val timestamp: Long,
@@ -42,7 +42,7 @@ interface RecordDao {
             r.timestamp AS timestamp,
             r.logMessage AS logMessage,
             u.name AS userName,
-            u.avatarUrl AS userAvatar,
+            u.avatarUrl AS avatarUrl,
             u.personalScore AS personalScore
         FROM logs r
         INNER JOIN users u ON r.uid = u.id

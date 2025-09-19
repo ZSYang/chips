@@ -8,6 +8,7 @@ import androidx.room.PrimaryKey
 data class User(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
-    val avatarUrl: String = "https://ui-avatars.com/api/?name=$name",
+    val avatarUrl: String = "",
     var personalScore: Int = 0,
+    val borrowScore: Int = 0,
 )

@@ -143,16 +143,16 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
     private fun fetchRank(): Response {
         return try {
            val users = runBlocking {
-                userDao.getUsersSync().sortedBy { it.personalScore }
+                userDao.getUsersSync()
             }
 
             val rankList = users.mapIndexed { index, user ->
                 mapOf(
-                    "rank" to (index + 1),           // 排名（从1开始）
                     "id" to user.id,
                     "name" to user.name,
                     "personalScore" to user.personalScore,
-                    "avatarUrl" to user.avatarUrl
+                    "avatarUrl" to user.avatarUrl,
+                    "borrowScore" to user.borrowScore
                 )
             }
 
@@ -301,8 +301,10 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
                 if (type == "spend") {
                     delta = -delta
                 }
+                val borrowScore = if (type=="borrow") abs(delta) else 0
                 user = user.copy(
                     personalScore = user.personalScore + delta,
+                    borrowScore = borrowScore
                 )
 
                 runBlocking {
