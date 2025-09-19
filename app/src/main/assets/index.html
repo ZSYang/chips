@@ -44,6 +44,27 @@
             box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
         }
 
+        .avatar-container {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            object-fit: cover;
+            margin-right: 15px;
+            cursor: pointer;
+            background: #ccc;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: #666;
+            font-size: 24px;
+            flex-shrink: 0;
+            flex-grow: 0;
+            transform: none !important;
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+
         .avatar {
             width: 60px;
             height: 60px;
@@ -68,8 +89,8 @@
 
         .stats {
             margin-bottom: 20px;
-            display: grid;
-            grid-template-columns: 1fr 1fr;
+            display: flex;
+            /* grid-template-columns: 1fr 1fr; */
             gap: 15px;
         }
 
@@ -155,12 +176,13 @@
         }
 
         .rank {
-            color: #f44336;
+            background-color: #f44336;
+            color: white;
         }
 
         .borrow {
-            color: #2196f3;
-            margin-left: 5px;
+            background-color: #2196f3;
+            color: white;
         }
 
         /* 弹窗样式 */
@@ -235,18 +257,22 @@
 
     <!-- 当前用户信息 -->
     <div class="header">
-        <img id="userAvatar" class="avatar" src="" alt="" onclick="selectAvatar()">
+        <!-- <img id="userAvatar" class="avatar" src="" alt="" onclick="selectAvatar()"> -->
+        <div id="userAvatarContainer" class="avatar-container" onclick="selectAvatar()"></div>
         <div class="user-info">
-            <div class="flex jStart">
-                <a class="rank" onclick="openRankModal()">积分排行</a>
-                <a class="borrow" onclick="openModal('borrow')">借贷</a>
-            </div>
             <input id="userName" placeholder="请输入姓名" />
         </div>
     </div>
 
     <!-- 桌面 & 排行榜 -->
     <div class="stats">
+        <div class="stat-card center rank" onclick="openRankModal()">
+            <span>积分排行</sapn>
+        </div>
+        <div class="stat-card center borrow" onclick="openModal('borrow')">
+            借贷
+        </div>
+
         <!-- 桌面积分 -->
         <div class="stat-card">
             <div class="stat-title">桌面积分</div>
@@ -302,7 +328,7 @@
     <input type="file" id="avatarInput" accept="image/*" style="display: none;"
         onchange="handleAvatarSelected(this.files)" />
     <script>
-        let currentUser = null;
+        let currentUser = {};
         let allUsers = [];
         let serverUrl = window.serverUrl || 'http://192.168.1.100:8080';
         let userId = localStorage.getItem('userId') || '';
@@ -327,6 +353,38 @@
                 Android.log(message);
             } else {
                 console.log(message);
+            }
+        }
+
+        // 显示首字母作为头像
+        function showInitialAsAvatar(container, name) {
+            container.innerHTML = '';
+            const firstChar = name.charAt(0).toUpperCase();
+            container.textContent = firstChar;
+        }
+
+        function updateUserAvatarDisplay() {
+            const container = document.getElementById('userAvatarContainer');
+            container.innerHTML = ''; // 清空
+
+            if (currentUser && currentUser.avatarUrl && currentUser.avatarUrl.trim() !== '') {
+                // 有头像：插入 img
+                const img = document.createElement('img');
+                img.src = replaceUrl(currentUser.avatarUrl) + '?t=' + new Date().getTime();
+                img.alt = currentUser.name;
+                img.style.width = '100%';
+                img.style.height = '100%';
+                img.style.borderRadius = '50%';
+                img.style.objectFit = 'cover';
+                img.style.objectPosition = 'center';
+                img.onerror = () => {
+                    // 图片加载失败时，回退到字母头像
+                    showInitialAsAvatar(container, currentUser.name);
+                };
+                container.appendChild(img);
+            } else {
+                // 无头像：显示首字母
+                showInitialAsAvatar(container, currentUser?.name.charAt(0) || 'U');
             }
         }
 
@@ -383,7 +441,6 @@
                 if (response.ok) {
                     const result = await response.json();
                     showToast("上传成功" + JSON.stringify(result));
-                    // document.getElementById('userAvatar').src = result.url;
 
                     loadUsers(true); // 刷新avatar
                 } else {
@@ -406,7 +463,8 @@
 
             const reader = new FileReader();
             reader.onload = function (e) {
-                document.getElementById('userAvatar').src = e.target.result;
+                currentUser.avatarUrl = e.target.result;
+                updateUserAvatarDisplay();
             };
             reader.readAsDataURL(file);
 
@@ -427,13 +485,6 @@
             }
         }
 
-        // // 由 Android 调用：更新头像 URL
-        // function updateAvatarUrl(newUrl) {
-        //     const fullUrl = newUrl + '?t=' + new Date().getTime(); // 加时间戳防止缓存
-        //     document.getElementById('userAvatar').src = fullUrl;
-        //     currentUser.avatarUrl = fullUrl;
-        // }
-
         async function loadUsers() {
             const currentOrigin = `${window.location.protocol}//${window.location.host}`;
             serverUrl = window.serverUrl || currentOrigin || 'http://192.168.1.100:8080';
@@ -445,7 +496,7 @@
                 currentUser = user;
                 userId = user.id;
                 localStorage.setItem('userId', userId);
-                document.getElementById('userAvatar').src = replaceUrl(currentUser.avatarUrl) + '?t=' + new Date().getTime();;
+                updateUserAvatarDisplay();
                 document.getElementById('userName').value = currentUser.name;
                 document.getElementById('userScore').textContent = currentUser.personalScore;
             } catch (e) {
@@ -527,25 +578,24 @@
                     <li style="margin: 8px 0; display: flex; align-items: center;">
                         <span style="min-width: 30px; margin-right: 5px;">${index + 1}：</span>
                         ${user.avatarUrl ?
-                            `<img src="${replaceUrl(user.avatarUrl)}" 
+                        `<img src="${replaceUrl(user.avatarUrl)}" 
                                 style="width: 40px; height: 40px; border-radius: 50%; margin-right: 12px; object-fit: cover;" 
-                                alt="${user.name}" 
+                                alt="${user.name.charAt(0)}" 
                                 onerror="this.src='/images/default-avatar.png'; this.onerror=null;">` :
-                            `<div style="width: 40px; height: 40px; background: #ccc; border-radius: 50%; 
-                                        display: flex; align-items: center; justify-content: center; 
-                                        font-size: 18px; color: #666; margin-right: 12px;">
-                                    ${user.name.charAt(0).toUpperCase()}
-                            /div>` }
+                        `<div style="width: 40px; height: 40px; background: #ccc; border-radius: 50%; 
+                                        font-size: 18px; color: #666; margin-right: 12px;" class="center">
+                                    ${user.name.charAt(0)}
+                            </div>`  }
                         <strong style="margin-right:5px;">${user.name}</strong> 
                         <span style="margin-left: 8px;">(持：${user.personalScore} )</span>
                         <span style="margin-left: 8px;">(借：${user.borrowScore})</span>
                     </li>
                 `).join('');
                 // <span style="min-width: 30px; margin-right: 5px;">第${index + 1}名</span>
-//  <div style="display: flex; flex-direction: column;align-items: flex-start;">
-//                             <span style="margin-left: 8px;">(持有：${user.personalScore} 积分)</span>
-//                             <span style="margin-left: 8px;">(借贷：${user.borrowScore} 积分)</span>
-//                         </div>
+                //  <div style="display: flex; flex-direction: column;align-items: flex-start;">
+                //                             <span style="margin-left: 8px;">(持有：${user.personalScore} 积分)</span>
+                //                             <span style="margin-left: 8px;">(借贷：${user.borrowScore} 积分)</span>
+                //                         </div>
                 document.getElementById('modalrank').style.display = 'flex';
             } catch (e) {
                 showToast("用户未加载");
