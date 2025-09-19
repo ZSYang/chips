@@ -159,7 +159,7 @@ class MainActivity : ComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("筹码管理系统")
+                Text("积分管理系统")
                 Row {
                     Button(
                         onClick = {
