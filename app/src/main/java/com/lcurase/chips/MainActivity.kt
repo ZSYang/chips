@@ -27,6 +27,7 @@ import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AlertDialog
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.ui.layout.ContentScale
 import com.lcurase.chips.server.MyHttpServer
 import com.lcurase.chips.util.NetworkUtil
@@ -154,8 +155,7 @@ class MainActivity : ComponentActivity() {
         MaterialTheme {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp),
+                    .fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {

@@ -7,13 +7,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <style>
         body {
+            height: 100%;
+            padding: 20px;
+            box-sizing: border-box;
             font-family: sans-serif;
-            margin: 20px;
-            background: #f8f8f8;
+            background: white;
         }
 
         .flex {
             display: flex;
+        }
+
+        .column {
+            flex-direction: column;
         }
 
         .center {
@@ -30,7 +36,7 @@
             justify-content: center;
         }
 
-        .jCenter {
+        .jStart {
             justify-content: flex-start;
         }
 
@@ -73,8 +79,12 @@
             margin-right: 15px;
         }
 
-        .user-info {
-            font-size: 1.1em;
+        .user-info input {
+            border: none;
+            outline: none;
+            font-size: 18px;
+            font-weight: bold;
+            width: 80%;
         }
 
         .name {
@@ -95,7 +105,7 @@
         }
 
         .stat-card {
-            background: white;
+            background: #f8f8f8;
             padding: 15px;
             border-radius: 10px;
             box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
@@ -115,7 +125,7 @@
         }
 
         .section {
-            background: white;
+            background: #f8f8f8;
             padding: 15px;
             margin-bottom: 20px;
             border-radius: 10px;
@@ -166,22 +176,25 @@
         }
 
         .btn-reclaim {
-            background: #4caf50;
+            /* background: #4caf50; */
+            background-image: linear-gradient(to right, #6a5acd, #4169e1);
             color: white;
         }
 
         .btn-spend {
-            background: #f44336;
+            /* background: #f44336; */
+            background-image: linear-gradient(to right, #ff7f50, #ff4500);
             color: white;
         }
 
         .rank {
-            background-color: #f44336;
+            background-image: linear-gradient(to bottom, #d4af37, #cd7f32);
             color: white;
         }
 
         .borrow {
-            background-color: #2196f3;
+            /* background-color: #2196f3; */
+            background-image: linear-gradient(to bottom, #a9a9a9, #808080);
             color: white;
         }
 
@@ -239,11 +252,12 @@
 
         .confirm-btn {
             padding: 10px 20px;
-            background: #2196f3;
             color: white;
             border: none;
             border-radius: 5px;
             cursor: pointer;
+            width: 100%;
+            background: linear-gradient(to right, #64b5f6, #2196f3);
         }
 
         #rankList {
@@ -254,9 +268,7 @@
 </head>
 
 <body>
-
-    <!-- 当前用户信息 -->
-    <div class="header">
+    <div class="header" onclick="loadLogs()">
         <!-- <img id="userAvatar" class="avatar" src="" alt="" onclick="selectAvatar()"> -->
         <div id="userAvatarContainer" class="avatar-container" onclick="selectAvatar()"></div>
         <div class="user-info">
@@ -273,14 +285,12 @@
             借贷
         </div>
 
-        <!-- 桌面积分 -->
-        <div class="stat-card">
+        <div class="stat-card" onclick="loadLogs()">
             <div class="stat-title">桌面积分</div>
             <div class="stat-value" id="totalScore">0</div>
         </div>
 
-        <!-- 积分排行 -->
-        <div class="stat-card">
+        <div class="stat-card" onclick="loadLogs()">
             <div class="stat-title">个人积分</div>
             <div class="stat-value" id="userScore">0</div>
         </div>
@@ -292,13 +302,11 @@
         <div id="logs" class="log-entry"></div>
     </div>
 
-    <!-- 操作按钮 -->
-    <div class="section">
-        <div class="buttons">
-            <button class="btn-reclaim" onclick="openModal('reclaim')">收回</button>
-            <button class="btn-spend" onclick="openModal('spend')">支出</button>
-        </div>
+    <div class="buttons">
+        <button class="btn-reclaim" onclick="openModal('reclaim')">收回</button>
+        <button class="btn-spend" onclick="openModal('spend')">支出</button>
     </div>
+    
     <!-- 弹窗 -->
     <div id="modal" class="modal-overlay" onclick="handleModalClick(event)">
         <div class="modal" onclick="event.stopPropagation()">
@@ -667,6 +675,7 @@
         }
 
         function closeModal() {
+            loadLogs();
             document.getElementById('modal').style.display = 'none';
             document.getElementById('modalrank').style.display = 'none';
         }
