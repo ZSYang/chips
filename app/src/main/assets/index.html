@@ -6,6 +6,10 @@
     <title>积分系统</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <style>
+        html {
+            height: 100%;
+        }
+
         body {
             height: 100%;
             padding: 20px;
@@ -19,6 +23,7 @@
         }
 
         .column {
+            display: flex;
             flex-direction: column;
         }
 
@@ -130,14 +135,17 @@
             margin-bottom: 20px;
             border-radius: 10px;
             box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+            min-height: 250px;
+            flex-grow: 1;
+            flex: 1;
+            overflow: auto;
         }
 
         .log-entry {
             margin-bottom: 8px;
             font-size: 0.9em;
             color: #555;
-            white-space: pre-line;
-            height: 180px;
+            height: 90%;
             overflow: auto;
         }
 
@@ -267,7 +275,7 @@
     </style>
 </head>
 
-<body>
+<body class="column">
     <div class="header" onclick="loadLogs()">
         <!-- <img id="userAvatar" class="avatar" src="" alt="" onclick="selectAvatar()"> -->
         <div id="userAvatarContainer" class="avatar-container" onclick="selectAvatar()"></div>
@@ -285,12 +293,12 @@
             借贷
         </div>
 
-        <div class="stat-card" onclick="loadLogs()">
+        <div class="stat-card" onclick="refresh()">
             <div class="stat-title">桌面积分</div>
             <div class="stat-value" id="totalScore">0</div>
         </div>
 
-        <div class="stat-card" onclick="loadLogs()">
+        <div class="stat-card" onclick="refresh()">
             <div class="stat-title">个人积分</div>
             <div class="stat-value" id="userScore">0</div>
         </div>
@@ -306,7 +314,7 @@
         <button class="btn-reclaim" onclick="openModal('reclaim')">收回</button>
         <button class="btn-spend" onclick="openModal('spend')">支出</button>
     </div>
-    
+
     <!-- 弹窗 -->
     <div id="modal" class="modal-overlay" onclick="handleModalClick(event)">
         <div class="modal" onclick="event.stopPropagation()">
@@ -512,6 +520,11 @@
             }
         }
 
+        const refresh = () => {
+            loadLogs();
+            loadUsers();
+        };
+
         const loadLogs = async () => {
             const currentOrigin = `${window.location.protocol}//${window.location.host}`;
             serverUrl = window.serverUrl || currentOrigin || 'http://192.168.1.100:8080';
@@ -556,9 +569,16 @@
                     logItem.innerHTML = `
                 
                     <span style="color: #666; font-size: 12px;">${timeStr}</span>
-                     <img src="${replaceUrl(l.avatarUrl)}" 
+                ${l.avatarUrl ? `<img src="${replaceUrl(l.avatarUrl)}" 
                      alt="avatar" 
-                     style="width: 20px; height: 20px; border-radius: 50%; margin: 0 6px; vertical-align: middle;">
+                     style="width: 20px; height: 20px; border-radius: 50%; margin: 0 6px; vertical-align: middle;">`:
+
+                            `<div style="width: 20px; height: 20px; background: #ccc; border-radius: 50%; 
+                                    font-size: 12px; color: #666; margin: 0 6px; vertical-align: middle;" class="center">
+                                ${l.userName ? l.userName.charAt(0) : 'U'}
+                        </div>`
+                        }
+                    
                     <strong>${l.userName || '未知用户'}</strong>
                     <span>${l.logMessage || ''}</span>
             `;
