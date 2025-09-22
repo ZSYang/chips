@@ -220,12 +220,23 @@
             z-index: 1000;
         }
 
+        .cash {
+            padding: 20px;
+        }
+
         .modal {
             background: white;
-            padding: 20px;
             border-radius: 10px;
             width: 80%;
             text-align: center;
+            position: relative;
+        }
+
+        .close {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            font-size: 12px;
         }
 
         #modalrank .modal {
@@ -269,8 +280,55 @@
         }
 
         #rankList {
+            width: 100%;
             padding-inline-start: 0;
-            width: max-content;
+        }
+
+        .rankLi {
+            background: white;
+            padding: 10px;
+        }
+
+        /* 加载动画样式 */
+        .loading {
+            display: none;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            position: fixed;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            right: 0;
+            background: rgba(0, 0, 0, 0.3);
+        }
+
+        .loader {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #2196f3;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
+        /* 为模态框内容添加显示/隐藏控制 */
+        .content-visible {
+            display: block;
+        }
+
+        .content-hidden {
+            display: none;
         }
     </style>
 </head>
@@ -284,7 +342,6 @@
         </div>
     </div>
 
-    <!-- 桌面 & 排行榜 -->
     <div class="stats">
         <div class="stat-card center rank" onclick="openRankModal()">
             <span>积分排行</sapn>
@@ -315,17 +372,24 @@
         <button class="btn-spend" onclick="openModal('spend')">支出</button>
     </div>
 
-    <!-- 弹窗 -->
+    <!-- Loading 动画 -->
+    <div id="modalLoading" class="loading">
+        <div class="loader"></div>
+    </div>
+
     <div id="modal" class="modal-overlay" onclick="handleModalClick(event)">
-        <div class="modal" onclick="event.stopPropagation()">
+        <div class="modal cash" onclick="event.stopPropagation()">
             <h3 id="modalTitle">选择金额</h3>
             <input type="number" id="amountInput" class="amount-input" value="0">
             <div class="quick-buttons">
                 <button type="button" class="quick-btn" onclick="setAmount(1)">1</button>
                 <button type="button" class="quick-btn" onclick="setAmount(2)">2</button>
+                <button type="button" class="quick-btn" onclick="setAmount(3)">3</button>
+                <button type="button" class="quick-btn" onclick="setAmount(4)">4</button>
                 <button type="button" class="quick-btn" onclick="setAmount(5)">5</button>
                 <button type="button" class="quick-btn" onclick="setAmount(10)">10</button>
                 <button type="button" class="quick-btn" onclick="setAmount(20)">20</button>
+                <button type="button" class="quick-btn" onclick="setAmount(30)">30</button>
                 <button type="button" class="quick-btn" onclick="setAmount(50)">50</button>
                 <button type="button" class="quick-btn" onclick="setAmount(100)">100</button>
             </div>
@@ -336,6 +400,7 @@
     <div id="modalrank" class="modal-overlay" onclick="handleModalClick(event)">
         <div class="modal" onclick="event.stopPropagation()">
             <h3 id="modalTitle">积分排行</h3>
+            <span class="close" onclick="closeModal()">关闭</span>
             <ul id="rankList"></ul>
         </div>
     </div>
@@ -603,27 +668,28 @@
                 })
                 const list = document.getElementById('rankList');
                 list.innerHTML = users.map((user, index) => `
-                    <li style="margin: 8px 0; display: flex; align-items: center;">
+                    <li class="rankLi flex aCenter jStart">
                         <span style="min-width: 30px; margin-right: 5px;">${index + 1}：</span>
-                        ${user.avatarUrl ?
+                        <div class="column"> 
+                            <div class="flex aCenter jStart">
+                                ${user.avatarUrl ?
                         `<img src="${replaceUrl(user.avatarUrl)}" 
-                                style="width: 40px; height: 40px; border-radius: 50%; margin-right: 12px; object-fit: cover;" 
-                                alt="${user.name.charAt(0)}" 
-                                onerror="this.src='/images/default-avatar.png'; this.onerror=null;">` :
+                                        style="width: 40px; height: 40px; border-radius: 50%; margin-right: 12px; object-fit: cover;" 
+                                        alt="${user.name.charAt(0)}" 
+                                        onerror="this.src='/images/default-avatar.png'; this.onerror=null;">` :
                         `<div style="width: 40px; height: 40px; background: #ccc; border-radius: 50%; 
-                                        font-size: 18px; color: #666; margin-right: 12px;" class="center">
-                                    ${user.name.charAt(0)}
-                            </div>`  }
-                        <strong style="margin-right:5px;">${user.name}</strong> 
-                        <span style="margin-left: 8px;">(持：${user.personalScore} )</span>
-                        <span style="margin-left: 8px;">(借：${user.borrowScore})</span>
+                                                font-size: 18px; color: #666; margin-right: 12px;" class="center">
+                                            ${user.name.charAt(0)}
+                                    </div>`  }
+                                <strong style="margin-right:5px;">${user.name}</strong> 
+                            </div>
+                            <div class="flex aCenter jStart">
+                                <span>(持有：${user.personalScore} )</span>
+                                <span>(借贷：${user.borrowScore})</span>
+                            </div>
+                        </div>
                     </li>
                 `).join('');
-                // <span style="min-width: 30px; margin-right: 5px;">第${index + 1}名</span>
-                //  <div style="display: flex; flex-direction: column;align-items: flex-start;">
-                //                             <span style="margin-left: 8px;">(持有：${user.personalScore} 积分)</span>
-                //                             <span style="margin-left: 8px;">(借贷：${user.borrowScore} 积分)</span>
-                //                         </div>
                 document.getElementById('modalrank').style.display = 'flex';
             } catch (e) {
                 showToast("用户未加载");
@@ -657,10 +723,11 @@
         }
 
         function setAmount(val) {
-            document.getElementById('amountInput').value = val;
+            document.getElementById('amountInput').value = parseInt(document.getElementById('amountInput').value) + parseInt(val);
         }
 
         async function submitAmount() {
+            document.getElementById('modalLoading').style.display = 'flex';
             const input = document.getElementById('amountInput');
             const amount = parseInt(input.value);
             const type = input.dataset.type;
@@ -691,6 +758,8 @@
             } catch (e) {
                 showToast("网络错误");
                 console.error(e);
+            } finally {
+                document.getElementById('modalLoading').style.display = 'none';
             }
         }
 

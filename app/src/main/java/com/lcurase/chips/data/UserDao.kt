@@ -26,4 +26,7 @@ interface UserDao {
 
     @Query("DELETE FROM users")
     suspend fun deleteUsers()
+
+    @Query("DELETE FROM users WHERE name = :name AND personalScore = :personalScore AND borrowScore = :borrowScore")
+    suspend fun deleteByNameAndScores(name: String, personalScore: Int, borrowScore: Int): Int
 }

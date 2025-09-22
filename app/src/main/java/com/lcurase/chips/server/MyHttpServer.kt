@@ -73,6 +73,7 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
                 "/api/logs" -> fetchLogs()
                 "/api/clear" -> clearData()
                 "/api/rank" -> fetchRank()
+                "/api/deleteNoName" -> deleteNoName()
                 else -> {
                     if (session.uri.startsWith("/files/")) {
                         return serveFile(session.uri)
@@ -137,6 +138,23 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
             } catch (ex: Exception) {
                 Log.e(TAG, "copyFile: ", ex)
             }
+        }
+    }
+
+    private fun deleteNoName(): Response {
+        return try {
+            runBlocking {
+                userDao.deleteByNameAndScores("匿名用户", 0, 0)
+            }
+            jsonResponse(
+                mapOf(
+                    "message" to "匿名数据已删除",
+                    "status" to "success"
+                )
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "❌ 删除数据失败", e)
+            errorResponse("删除数据失败: ${e.message}")
         }
     }
 
@@ -304,7 +322,7 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
                 val borrowScore = if (type=="borrow") abs(delta) else 0
                 user = user.copy(
                     personalScore = user.personalScore + delta,
-                    borrowScore = borrowScore
+                    borrowScore = borrowScore + user.borrowScore
                 )
 
                 runBlocking {

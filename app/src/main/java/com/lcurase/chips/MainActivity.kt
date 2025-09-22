@@ -182,6 +182,47 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.padding(start = 10.dp),
                         onClick = {
                             AlertDialog.Builder(context)
+                                .setTitle("⚠️ 删除匿名数据")
+                                .setMessage("确定要删除匿名数据吗？此操作不可恢复！")
+                                .setPositiveButton("确认") { _, _ ->
+                                    // 发送清空请求到本地服务器
+                                    val url = "http://localhost:$serverPort/api/deleteNoName"
+                                    Thread {
+                                        try {
+                                            val response =
+                                                URL(url).openConnection().getInputStream()
+                                                    .bufferedReader().use { it.readText() }
+                                            runOnUiThread {
+                                                Toast.makeText(
+                                                    context,
+                                                    "✅ 数据已删除",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                                // 刷新 WebView
+                                                webView.reload()
+                                            }
+                                        } catch (e: Exception) {
+                                            runOnUiThread {
+                                                Toast.makeText(
+                                                    context,
+                                                    "❌ 删除失败: ${e.message}",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+                                            e.printStackTrace()
+                                        }
+                                    }.start()
+                                }
+                                .setNegativeButton("取消", null)
+                                .show()
+                        }
+                    ) {
+                        Text("删除匿名")
+                    }
+                    Button(
+                        modifier = Modifier.padding(start = 10.dp),
+                        onClick = {
+                            AlertDialog.Builder(context)
                                 .setTitle("⚠️ 清空所有数据")
                                 .setMessage("确定要清空所有用户、日志和累计数据吗？此操作不可恢复！")
                                 .setPositiveButton("确认") { _, _ ->
@@ -217,7 +258,7 @@ class MainActivity : ComponentActivity() {
                                 .show()
                         }
                     ) {
-                        Text("清空数据")
+                        Text("清空")
                     }
                 }
 
