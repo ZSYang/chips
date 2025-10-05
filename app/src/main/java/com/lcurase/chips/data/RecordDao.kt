@@ -7,8 +7,8 @@ data class LogWithUserInfo(
     val id: Long,
     val userId: Int,
     val spent: Int,
-    val userName: String,
-    val avatarUrl: String,
+    val userName: String?,
+    val avatarUrl: String?,
     val total: Int,
     val personalScore: Int,
     val timestamp: Long,
@@ -45,7 +45,7 @@ interface RecordDao {
             u.avatarUrl AS avatarUrl,
             u.personalScore AS personalScore
         FROM logs r
-        INNER JOIN users u ON r.uid = u.id
+        LEFT JOIN users u ON r.uid = u.id
         ORDER BY r.id DESC 
         LIMIT :limit
     """)

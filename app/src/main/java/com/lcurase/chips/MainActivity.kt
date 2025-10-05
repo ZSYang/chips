@@ -435,6 +435,7 @@ class MainActivity : ComponentActivity() {
                                             runBlocking { userDao.deleteById(it.id) }
                                             loadUsers()
                                             onAction()
+                                            httpServer.addLog("服务器删除用户${it.name}")
                                             Toast.makeText(context, "已删除用户", Toast.LENGTH_SHORT)
                                                 .show()
                                         } catch (e: Exception) {
@@ -448,6 +449,7 @@ class MainActivity : ComponentActivity() {
                                             runBlocking { userDao.update(updatedUser) }
                                             loadUsers()
                                             onAction()
+                                            httpServer.addLog("服务器更新用户${updatedUser.name}，个人积分${updatedUser.personalScore}，借贷${updatedUser.borrowScore}")
                                             Toast.makeText(context, "已更新", Toast.LENGTH_SHORT)
                                                 .show()
                                         } catch (e: Exception) {

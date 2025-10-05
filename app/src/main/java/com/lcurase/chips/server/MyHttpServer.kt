@@ -49,6 +49,17 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
         saveTempTotal()
     }
 
+    fun addLog(logEntry: String) {
+        runBlocking {
+            val record = com.lcurase.chips.util.com.lcurase.chips.data.Record(
+                uid = -1,
+                total = tempTotal,
+                logMessage = logEntry,
+            )
+            recordDao.insert(record)
+        }
+    }
+
     // 🔍 获取当前 tempTotal
     fun getCurrentTempTotal(): Int {
         return tempTotal
@@ -70,7 +81,8 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
                 "/api/deleteUsers" -> deleteUsers()
                 "/api/update" -> handleUpdate(session)
                 "/api/upload-avatar" -> serveUploadAvatar(session)
-                "/api/logs" -> fetchLogs()
+                "/api/logs" -> fetchRecentLogs()
+                "/api/allLogs" -> fetchLogs()
                 "/api/clear" -> clearData()
                 "/api/rank" -> fetchRank()
                 "/api/deleteNoName" -> deleteNoName()
@@ -160,7 +172,7 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
 
     private fun fetchRank(): Response {
         return try {
-           val users = runBlocking {
+            val users = runBlocking {
                 userDao.getUsersSync()
             }
 
@@ -174,11 +186,13 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
                 )
             }
 
-            jsonResponse(mapOf(
-                "status" to "success",
-                "total" to users.size,
-                "data" to rankList
-            ))
+            jsonResponse(
+                mapOf(
+                    "status" to "success",
+                    "total" to users.size,
+                    "data" to rankList
+                )
+            )
         } catch (e: Exception) {
             Log.e(TAG, "获取排行榜失败", e)
             errorResponse("获取排行榜失败: ${e.message}")
@@ -205,9 +219,16 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
         }
     }
 
-    private fun fetchLogs(): Response {
+    private fun fetchRecentLogs(): Response {
         val logs = runBlocking {
             recordDao.getRecentLogsWithUserInfo()
+        }
+        return jsonResponse(mapOf("logs" to logs, "total" to tempTotal))
+    }
+
+    private fun fetchLogs(): Response {
+        val logs = runBlocking {
+            recordDao.getLogs()
         }
         return jsonResponse(mapOf("logs" to logs, "total" to tempTotal))
     }
@@ -319,7 +340,7 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
                 if (type == "spend") {
                     delta = -delta
                 }
-                val borrowScore = if (type=="borrow") abs(delta) else 0
+                val borrowScore = if (type == "borrow") abs(delta) else 0
                 user = user.copy(
                     personalScore = user.personalScore + delta,
                     borrowScore = borrowScore + user.borrowScore

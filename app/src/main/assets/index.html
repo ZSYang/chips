@@ -149,6 +149,9 @@
             overflow: auto;
         }
 
+        .log {
+            flex-wrap: wrap;
+        }
         .rank-item {
             display: flex;
             justify-content: space-between;
@@ -613,24 +616,19 @@
 
                 // 逐条生成 HTML
                 logs.forEach(l => {
-                    // ✅ 格式化时间戳（毫秒）
                     const date = new Date(l.timestamp);
                     const timeStr =
-                        // date.getFullYear() + '-' +
-                        // String(date.getMonth() + 1).padStart(2, '0') + '-' +
-                        // String(date.getDate()).padStart(2, '0') + ' ' +
                         String(date.getHours()).padStart(2, '0') + ':' +
                         String(date.getMinutes()).padStart(2, '0') + ':' +
                         String(date.getSeconds()).padStart(2, '0');
-                    // ✅ 创建日志项
                     const logItem = document.createElement('div');
-                    logItem.className = 'flex aCenter';
+                    logItem.className = 'flex aCenter log';
                     logItem.style.margin = '8px 0';
                     logItem.style.padding = '6px';
                     logItem.style.borderBottom = '1px solid #eee';
                     logItem.style.fontSize = '14px';
-                    logItem.style.height = '20px';
-                    // ✅ 拼接内容：时间 + 头像 + 名字 + logMessage
+
+                    logItem.style.height = 'auto'; 
                     logItem.innerHTML = `
                 
                     <span style="color: #666; font-size: 12px;">${timeStr}</span>
@@ -643,8 +641,7 @@
                                 ${l.userName ? l.userName.charAt(0) : 'U'}
                         </div>`
                         }
-                    
-                    <strong>${l.userName || '未知用户'}</strong>
+                    <strong>${l.userId == -1 ? "" : (l.userName || '未知用户')}</strong>
                     <span>${l.logMessage || ''}</span>
             `;
 
@@ -728,7 +725,7 @@
 
         let isSubmitting = false;
         async function submitAmount() {
-            
+
             document.getElementById('modalLoading').style.display = 'flex';
 
             if (isSubmitting) {
