@@ -726,14 +726,24 @@
             document.getElementById('amountInput').value = parseInt(document.getElementById('amountInput').value) + parseInt(val);
         }
 
+        let isSubmitting = false;
         async function submitAmount() {
+            
             document.getElementById('modalLoading').style.display = 'flex';
+
+            if (isSubmitting) {
+                showToast("正在提交，请稍后");
+                return;
+            }
+            isSubmitting = true;
             const input = document.getElementById('amountInput');
             const amount = parseInt(input.value);
             const type = input.dataset.type;
 
             if (isNaN(amount) || amount <= 0) {
                 showToast("请输入有效金额");
+                isSubmitting = false;
+                document.getElementById('modalLoading').style.display = 'none';
                 return;
             }
 
@@ -759,6 +769,7 @@
                 showToast("网络错误");
                 console.error(e);
             } finally {
+                isSubmitting = false;
                 document.getElementById('modalLoading').style.display = 'none';
             }
         }

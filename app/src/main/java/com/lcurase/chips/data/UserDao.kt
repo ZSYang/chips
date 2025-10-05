@@ -19,7 +19,7 @@ interface UserDao {
     suspend fun update(user: User)
 
     @Query("DELETE FROM users WHERE id = :id")
-    suspend fun deleteById(id: Int)
+    suspend fun deleteById(id: Long)
 
     @Query("SELECT * FROM users WHERE id = :id")
     suspend fun getUserById(id: Long): User?

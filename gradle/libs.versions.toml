@@ -1,5 +1,11 @@
 [versions]
 agp = "8.6.0"
+androidxFoundation = "1.6.6"
+androidxActivityCompose = "1.9.0"
+androidxLifecycleRuntimeComposeVersion = "2.7.0"
+androidxMaterial = "1.6.0"
+coreVersion = "3.4.1"
+gsonVersion = "2.11.0"
 kotlin = "1.9.22"
 coreKtx = "1.10.1"
 junit = "4.13.2"
@@ -8,15 +14,30 @@ espressoCore = "3.5.1"
 appcompat = "1.6.1"
 material = "1.10.0"
 nanohttpd = "2.3.1"
+roomKtxVersion = "2.6.1"
+roomRuntimeVersion = "2.6.1"
+ui = "1.6.0"
 
 [libraries]
+androidx-activity-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivityCompose" }
+androidx-compose-foundation-foundation = { module = "androidx.compose.foundation:foundation", version.ref = "androidxFoundation" }
+androidx-compose-material-material = { module = "androidx.compose.material:material", version.ref = "androidxMaterial" }
+androidx-compose-ui-ui-viewbinding5 = { module = "androidx.compose.ui:ui-viewbinding", version.ref = "ui" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-lifecycle-lifecycle-runtime-compose2 = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "androidxLifecycleRuntimeComposeVersion" }
+androidx-room-room-compiler = { module = "androidx.room:room-compiler", version.ref = "roomKtxVersion" }
+androidx-ui = { module = "androidx.compose.ui:ui", version.ref = "ui" }
+google-gson = { module = "com.google.code.gson:gson", version.ref = "gsonVersion" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }
 nanohttpd = { module = "org.nanohttpd:nanohttpd", version.ref = "nanohttpd" }
+room-runtime = { module = "androidx.room:room-runtime", version.ref = "roomRuntimeVersion" }
+room-ktx = { module = "androidx.room:room-ktx", version.ref = "roomKtxVersion" }
+ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview", version.ref = "ui" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "coreVersion" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

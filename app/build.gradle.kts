@@ -58,19 +58,19 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
 
     implementation(libs.nanohttpd)
-    implementation("com.google.zxing:core:3.4.1")
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
-    kapt("androidx.room:room-compiler:2.6.1")
+    implementation(libs.zxing.core)
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
+    kapt(libs.androidx.room.room.compiler)
 
-    implementation("androidx.compose.ui:ui:1.6.0")
-    implementation("androidx.compose.material:material:1.6.0")
-    implementation("androidx.compose.ui:ui-tooling-preview:1.6.0")
-    implementation("androidx.compose.foundation:foundation:1.6.0")
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.compose.material.material)
+    implementation(libs.ui.tooling.preview)
+    implementation(libs.androidx.compose.foundation.foundation)
 
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
-    implementation("androidx.compose.ui:ui-viewbinding:1.6.0")
-    implementation("androidx.activity:activity-compose:1.8.2")
+    implementation(libs.androidx.lifecycle.lifecycle.runtime.compose2)
+    implementation(libs.androidx.compose.ui.ui.viewbinding5)
+    implementation(libs.androidx.activity.activity.compose)
 
-    implementation("com.google.code.gson:gson:2.10.1")
+    implementation(libs.google.gson)
 }

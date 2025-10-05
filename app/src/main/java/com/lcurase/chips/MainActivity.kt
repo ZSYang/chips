@@ -28,11 +28,18 @@ import androidx.activity.compose.setContent
 import androidx.appcompat.app.AlertDialog
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.KeyboardType
 import com.lcurase.chips.server.MyHttpServer
 import com.lcurase.chips.util.NetworkUtil
 import com.lcurase.chips.util.QRCodeUtil
 import com.lcurase.chips.util.com.lcurase.chips.data.AppDatabase
+import com.lcurase.chips.util.com.lcurase.chips.data.User
 import com.lcurase.chips.util.com.lcurase.chips.data.UserDao
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -47,6 +54,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var httpServer: MyHttpServer
     private var serverPort = 8080
     private var showQrDialog by mutableStateOf(false)
+    private var showControlDialog by mutableStateOf(false)
     private var qrBitmap by mutableStateOf<Bitmap?>(null)
     private lateinit var webView: WebView
     private lateinit var userDao: UserDao
@@ -181,43 +189,10 @@ class MainActivity : ComponentActivity() {
                     Button(
                         modifier = Modifier.padding(start = 10.dp),
                         onClick = {
-                            AlertDialog.Builder(context)
-                                .setTitle("⚠️ 删除匿名数据")
-                                .setMessage("确定要删除匿名数据吗？此操作不可恢复！")
-                                .setPositiveButton("确认") { _, _ ->
-                                    // 发送清空请求到本地服务器
-                                    val url = "http://localhost:$serverPort/api/deleteNoName"
-                                    Thread {
-                                        try {
-                                            val response =
-                                                URL(url).openConnection().getInputStream()
-                                                    .bufferedReader().use { it.readText() }
-                                            runOnUiThread {
-                                                Toast.makeText(
-                                                    context,
-                                                    "✅ 数据已删除",
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
-                                                // 刷新 WebView
-                                                webView.reload()
-                                            }
-                                        } catch (e: Exception) {
-                                            runOnUiThread {
-                                                Toast.makeText(
-                                                    context,
-                                                    "❌ 删除失败: ${e.message}",
-                                                    Toast.LENGTH_LONG
-                                                ).show()
-                                            }
-                                            e.printStackTrace()
-                                        }
-                                    }.start()
-                                }
-                                .setNegativeButton("取消", null)
-                                .show()
+                            showControlDialog = true
                         }
                     ) {
-                        Text("删除匿名")
+                        Text("调控")
                     }
                     Button(
                         modifier = Modifier.padding(start = 10.dp),
@@ -334,6 +309,277 @@ class MainActivity : ComponentActivity() {
                     },
                     dismissButton = null
                 )
+            }
+
+            // 调控对话框
+            if (showControlDialog) {
+                ControlDialog(
+                    onDismiss = { showControlDialog = false },
+                    context = context,
+                    userDao = userDao,
+                    httpServer = httpServer,
+                    onAction = {
+                        // 操作完成后刷新 WebView
+                        webView.reload()
+                    }
+                )
+            }
+        }
+    }
+
+    @Composable
+    fun ControlDialog(
+        onDismiss: () -> Unit,
+        context: Context,
+        userDao: UserDao,
+        httpServer: MyHttpServer,
+        onAction: () -> Unit
+    ) {
+        val TAG = "ControlDialog"
+        var users by remember { mutableStateOf<List<User>>(emptyList()) }
+        var isLoading by remember { mutableStateOf(true) }
+        var newName by remember { mutableStateOf("") }
+        var newScore by remember { mutableStateOf("") }
+        var newBorrow by remember { mutableStateOf("") }
+
+        fun loadUsers() {
+            try {
+                val userList = runBlocking {
+                    userDao.getUsersSync()
+                }
+                users = userList
+            } catch (e: Exception) {
+                Log.e(TAG, "加载用户失败", e)
+                Toast.makeText(context, "加载用户失败", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        LaunchedEffect(Unit) {
+            loadUsers()
+            isLoading = false
+        }
+
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("用户调控面板") },
+            text = {
+                Column(modifier = Modifier.width(400.dp)) {
+                    if (isLoading) {
+                        CircularProgressIndicator()
+                    } else {
+//                        LazyColumn(modifier = Modifier.height(300.dp)) {
+//                            items(users.size) { index ->
+//                                val user = users[index]
+//                                UserRow(
+//                                    user = user,
+//                                    onDelete = {
+//                                        try {
+//                                            runBlocking { userDao.deleteById(it.id) }
+//                                            loadUsers()
+//                                            onAction()
+//                                            Toast.makeText(context, "已删除用户", Toast.LENGTH_SHORT)
+//                                                .show()
+//                                        } catch (e: Exception) {
+//                                            Log.e(TAG, "删除用户失败", e)
+//                                            Toast.makeText(context, "删除失败", Toast.LENGTH_SHORT)
+//                                                .show()
+//                                        }
+//                                    },
+//                                    onEdit = { updatedUser ->
+//                                        try {
+//                                            runBlocking { userDao.update(updatedUser) }
+//                                            httpServer.editTempTotal(0)
+//                                            loadUsers()
+//                                            onAction()
+//                                            Toast.makeText(context, "已更新", Toast.LENGTH_SHORT)
+//                                                .show()
+//                                        } catch (e: Exception) {
+//                                            Log.e(TAG, "更新用户失败", e)
+//                                            Toast.makeText(context, "更新失败", Toast.LENGTH_SHORT)
+//                                                .show()
+//                                        }
+//                                    }
+//                                )
+//                            }
+//                        }
+                        var selectedUser by remember { mutableStateOf(users.firstOrNull()) }
+                        LazyRow(modifier = Modifier
+                            .fillMaxWidth()
+                        ) {
+                            items(users.size) { index ->
+                                val user = users[index]
+                                val isSelected = selectedUser?.id == user.id
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(if (isSelected) MaterialTheme.colors.primary.copy(0.12f) else Color.Transparent)
+                                        .clickable {
+                                            selectedUser = user
+                                        }
+                                        .padding(16.dp)
+                                ) {
+                                    Text(
+                                        text = user.name,
+                                        color = if (isSelected) MaterialTheme.colors.primary else Color.Black,
+                                    )
+                                }
+                            }
+                        }
+
+                        Box {
+                            if (selectedUser != null) {
+                                UserRow(
+                                    user = selectedUser!!,
+                                    onDelete = {
+                                        try {
+                                            runBlocking { userDao.deleteById(it.id) }
+                                            loadUsers()
+                                            onAction()
+                                            Toast.makeText(context, "已删除用户", Toast.LENGTH_SHORT)
+                                                .show()
+                                        } catch (e: Exception) {
+                                            Log.e(TAG, "删除用户失败", e)
+                                            Toast.makeText(context, "删除失败", Toast.LENGTH_SHORT)
+                                                .show()
+                                        }
+                                    },
+                                    onEdit = { updatedUser ->
+                                        try {
+                                            runBlocking { userDao.update(updatedUser) }
+                                            loadUsers()
+                                            onAction()
+                                            Toast.makeText(context, "已更新", Toast.LENGTH_SHORT)
+                                                .show()
+                                        } catch (e: Exception) {
+                                            Log.e(TAG, "更新用户失败", e)
+                                            Toast.makeText(context, "更新失败", Toast.LENGTH_SHORT)
+                                                .show()
+                                        }
+                                    }
+                                )
+                            } else {
+                                Text("暂无用户信息", color = Color.Gray)
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        // 添加新用户
+                        Column {
+                            OutlinedTextField(
+                                value = newName,
+                                onValueChange = { newName = it },
+                                label = { Text("姓名") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Button(onClick = {
+                                if (newName.isBlank()) {
+                                    Toast.makeText(context, "请输入姓名", Toast.LENGTH_SHORT).show()
+                                    return@Button
+                                }
+                                val score = newScore.toIntOrNull() ?: 0
+                                val borrow = newBorrow.toIntOrNull() ?: 0
+
+                                val newUser = User(
+                                    name = newName,
+                                    personalScore = score,
+                                    borrowScore = borrow
+                                )
+
+                                try {
+                                    runBlocking {
+                                        userDao.insert(newUser)
+                                    }
+                                    loadUsers()
+                                    onAction()
+                                    newName = ""
+                                    newScore = ""
+                                    newBorrow = ""
+                                    Toast.makeText(context, "用户已添加", Toast.LENGTH_SHORT).show()
+                                } catch (e: Exception) {
+                                    Log.e(TAG, "添加用户失败", e)
+                                    Toast.makeText(context, "添加失败", Toast.LENGTH_SHORT).show()
+                                }
+                            }) {
+                                Text("添加用户")
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onDismiss) {
+                    Text("关闭")
+                }
+            }
+        )
+    }
+
+    @Composable
+    fun UserRow(
+        user: User,
+        onDelete: (User) -> Unit,
+        onEdit: (User) -> Unit
+    ) {
+        var name by remember { mutableStateOf(user.name) }
+        var score by remember { mutableStateOf(user.personalScore.toString()) }
+        var borrow by remember { mutableStateOf(user.borrowScore.toString()) }
+
+        LaunchedEffect(user) {
+            name = user.name
+            score = user.personalScore.toString()
+            borrow = user.borrowScore.toString()
+        }
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp)
+        ) {
+            Column(modifier = Modifier.padding(8.dp)) {
+                Text("ID:${user.id}")
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("姓名") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = score,
+                    onValueChange = { score = it },
+                    label = { Text("积分") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = borrow,
+                    onValueChange = { borrow = it },
+                    label = { Text("借贷") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row {
+                    Button(onClick = {
+                        val newScore = score.toIntOrNull() ?: 0
+                        val newBorrow = borrow.toIntOrNull() ?: 0
+                        onEdit(user.copy(name = name, personalScore = newScore, borrowScore = newBorrow))
+                    }) {
+                        Text("保存")
+                    }
+                    TextButton(onClick = {
+                        AlertDialog.Builder(context)
+                            .setTitle("⚠️ 删除${user.name}数据")
+                            .setMessage("确定要删除吗？此操作不可恢复！")
+                            .setPositiveButton("确认") { _, _ ->
+                                onDelete(user)
+                            }
+                            .setNegativeButton("取消", null)
+                            .show()
+                    }) {
+                        Text("删除")
+                    }
+                }
             }
         }
     }
