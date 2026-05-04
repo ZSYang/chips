@@ -387,8 +387,24 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
     }
 
     private fun serveHtml(): Response {
+        // 优先从外部存储读取 index.html，便于更新
+        val externalHtmlFile = File(filesDir, "index.html")
+        
+        if (externalHtmlFile.exists()) {
+            Log.d(TAG, "Loading HTML from external storage: ${externalHtmlFile.absolutePath}")
+            val html = externalHtmlFile.readText()
+            return newFixedLengthResponse(html).apply {
+                addHeader("Content-Type", "text/html; charset=UTF-8")
+                addHeader("Cache-Control", "no-cache")
+            }
+        }
+        
+        // 回退到 assets 中的默认 HTML
+        Log.d(TAG, "Loading HTML from assets")
         val html = context.assets.open("index.html").bufferedReader().use { it.readText() }
-        return newFixedLengthResponse(html)
+        return newFixedLengthResponse(html).apply {
+            addHeader("Content-Type", "text/html; charset=UTF-8")
+        }
     }
 
     private fun serveUserJson(session: IHTTPSession): Response {

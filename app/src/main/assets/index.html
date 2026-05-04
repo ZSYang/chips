@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <title>积分系统</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
     <style>
         html {
             height: 100%;
@@ -367,6 +367,11 @@
     <!-- 日志 -->
     <div class="section">
         <span style="font-weight: bold;">操作日志</span>
+        <span style="margin-left: 12px;">
+            <span id="filterPersonal" style="color: #007bff; cursor: pointer;" onclick="setLogFilter('personal')">个人</span>
+            <span style="color: #ccc;">|</span>
+            <span id="filterAll" style="color: #000; cursor: pointer;" onclick="setLogFilter('all')">全部</span>
+        </span>
         <div id="logs" class="log-entry"></div>
     </div>
 
@@ -593,6 +598,15 @@
             loadUsers();
         };
 
+        let logFilter = 'personal';
+
+        const setLogFilter = (filter) => {
+            logFilter = filter;
+            document.getElementById('filterPersonal').style.color = filter === 'personal' ? '#007bff' : '#000';
+            document.getElementById('filterAll').style.color = filter === 'all' ? '#007bff' : '#000';
+            loadLogs();
+        };
+
         const loadLogs = async () => {
             const currentOrigin = `${window.location.protocol}//${window.location.host}`;
             serverUrl = window.serverUrl || currentOrigin || 'http://192.168.1.100:8080';
@@ -606,16 +620,18 @@
                 document.getElementById('totalScore').textContent = total;
 
                 const logs = data.logs || [];
+                const filteredLogs = logFilter === 'personal'
+                    ? logs.filter(l => l.userId == userId)
+                    : logs;
                 const logsContainer = document.getElementById('logs');
-                logsContainer.innerHTML = ''; // 清空旧内容
+                logsContainer.innerHTML = '';
 
-                if (logs.length === 0) {
+                if (filteredLogs.length === 0) {
                     logsContainer.textContent = '暂无日志';
                     return;
                 }
 
-                // 逐条生成 HTML
-                logs.forEach(l => {
+                filteredLogs.forEach(l => {
                     const date = new Date(l.timestamp);
                     const timeStr =
                         String(date.getHours()).padStart(2, '0') + ':' +
@@ -720,7 +736,9 @@
         }
 
         function setAmount(val) {
-            document.getElementById('amountInput').value = parseInt(document.getElementById('amountInput').value) + parseInt(val);
+            var current = parseInt(document.getElementById('amountInput').value) || 0;
+            var addVal = parseInt(val) || 0;
+            document.getElementById('amountInput').value = current + addVal;
         }
 
         let isSubmitting = false;
