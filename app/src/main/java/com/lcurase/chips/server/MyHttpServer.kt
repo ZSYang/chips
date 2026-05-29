@@ -26,6 +26,7 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
     private val userDao = AppDatabase.getUserDatabase(context).userDao()
     private val recordDao = AppDatabase.getUserDatabase(context).recordDao()
     private val filesDir: File = context.filesDir
+    private val gameManager = GameManager(context)
 
     private val prefs by lazy {
         context.getSharedPreferences("MyHttpServerPrefs", Context.MODE_PRIVATE)
@@ -75,7 +76,12 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
     override fun serve(session: IHTTPSession): Response? {
         try {
             return when (session.uri) {
-                "/" -> serveHtml()
+                "/" -> serveHtml("index.html")
+                "/index.html" -> serveHtml("index.html")
+                "/points.html" -> serveHtml("points.html")
+                "/poker.html" -> serveHtml("poker.html")
+                "/common.js" -> serveAsset("common.js", "application/javascript")
+                "/global.css" -> serveAsset("global.css", "text/css")
                 "/api/user" -> serveUserJson(session)
                 "/api/users" -> serveUsersJson()
                 "/api/deleteUsers" -> deleteUsers()
@@ -86,6 +92,17 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
                 "/api/clear" -> clearData()
                 "/api/rank" -> fetchRank()
                 "/api/deleteNoName" -> deleteNoName()
+                "/api/game/state" -> handleGameState(session)
+                "/api/game/bet" -> handleGameBet(session)
+                "/api/game/reclaim" -> handleGameReclaim(session)
+                "/api/game/check" -> handleGameCheck(session)
+                "/api/game/allin" -> handleGameAllIn(session)
+                "/api/game/fold" -> handleGameFold(session)
+                "/api/game/nextRound" -> handleGameNextRound(session)
+                "/api/game/prevRound" -> handleGamePrevRound(session)
+                "/api/game/settle" -> handleGameSettle(session)
+                "/api/game/new" -> handleGameNew(session)
+                "/api/game/init" -> handleGameInit(session)
                 else -> {
                     if (session.uri.startsWith("/files/")) {
                         return serveFile(session.uri)
@@ -122,6 +139,214 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
     private fun errorResponse(message: String): Response {
         return jsonResponse(mapOf("error" to message)).apply {
             status = Response.Status.BAD_REQUEST
+        }
+    }
+
+    private fun parseBodyJson(session: IHTTPSession): JSONObject {
+        val files: Map<String, String> = HashMap()
+        session.parseBody(files)
+        val body = files["postData"] ?: throw GameException("请求体为空")
+        return JSONObject(body)
+    }
+
+    private fun gameResponse(response: Any): Response {
+        val json = Gson().toJson(response)
+        return newFixedLengthResponse(json).apply {
+            addHeader("Access-Control-Allow-Origin", "*")
+            addHeader("Content-Type", "application/json")
+        }
+    }
+
+    private fun handleGameState(session: IHTTPSession): Response {
+        return try {
+            when (session.method) {
+                Method.GET -> gameResponse(gameManager.getState())
+                else -> errorResponse("仅支持 GET")
+            }
+        } catch (e: GameException) {
+            errorResponse(e.message ?: "未知错误")
+        } catch (e: Exception) {
+            Log.e(TAG, "handleGameState", e)
+            errorResponse("获取游戏状态失败: ${e.message}")
+        }
+    }
+
+    private fun handleGameInit(session: IHTTPSession): Response {
+        return try {
+            when (session.method) {
+                Method.POST -> gameResponse(gameManager.initGame())
+                else -> errorResponse("仅支持 POST")
+            }
+        } catch (e: GameException) {
+            errorResponse(e.message ?: "未知错误")
+        } catch (e: Exception) {
+            Log.e(TAG, "handleGameInit", e)
+            errorResponse("初始化牌局失败: ${e.message}")
+        }
+    }
+
+    private fun handleGameBet(session: IHTTPSession): Response {
+        return try {
+            when (session.method) {
+                Method.POST -> {
+                    val json = parseBodyJson(session)
+                    val userId = json.getLong("userId")
+                    val amount = json.getInt("amount")
+                    gameResponse(gameManager.bet(userId, amount))
+                }
+                else -> errorResponse("仅支持 POST")
+            }
+        } catch (e: GameException) {
+            errorResponse(e.message ?: "未知错误")
+        } catch (e: Exception) {
+            Log.e(TAG, "handleGameBet", e)
+            errorResponse("下注失败: ${e.message}")
+        }
+    }
+
+    private fun handleGameReclaim(session: IHTTPSession): Response {
+        return try {
+            when (session.method) {
+                Method.POST -> {
+                    val json = parseBodyJson(session)
+                    val userId = json.getLong("userId")
+                    val amount = json.getInt("amount")
+                    gameResponse(gameManager.reclaim(userId, amount))
+                }
+                else -> errorResponse("仅支持 POST")
+            }
+        } catch (e: GameException) {
+            errorResponse(e.message ?: "未知错误")
+        } catch (e: Exception) {
+            Log.e(TAG, "handleGameReclaim", e)
+            errorResponse("收回下注失败: ${e.message}")
+        }
+    }
+
+    private fun handleGameCheck(session: IHTTPSession): Response {
+        return try {
+            when (session.method) {
+                Method.POST -> {
+                    val json = parseBodyJson(session)
+                    val userId = json.getLong("userId")
+                    gameResponse(gameManager.check(userId))
+                }
+                else -> errorResponse("仅支持 POST")
+            }
+        } catch (e: GameException) {
+            errorResponse(e.message ?: "未知错误")
+        } catch (e: Exception) {
+            Log.e(TAG, "handleGameCheck", e)
+            errorResponse("过牌失败: ${e.message}")
+        }
+    }
+
+    private fun handleGameAllIn(session: IHTTPSession): Response {
+        return try {
+            when (session.method) {
+                Method.POST -> {
+                    val json = parseBodyJson(session)
+                    val userId = json.getLong("userId")
+                    gameResponse(gameManager.allIn(userId))
+                }
+                else -> errorResponse("仅支持 POST")
+            }
+        } catch (e: GameException) {
+            errorResponse(e.message ?: "未知错误")
+        } catch (e: Exception) {
+            Log.e(TAG, "handleGameAllIn", e)
+            errorResponse("All-in 失败: ${e.message}")
+        }
+    }
+
+    private fun handleGameFold(session: IHTTPSession): Response {
+        return try {
+            when (session.method) {
+                Method.POST -> {
+                    val json = parseBodyJson(session)
+                    val userId = json.getLong("userId")
+                    gameResponse(gameManager.fold(userId))
+                }
+                else -> errorResponse("仅支持 POST")
+            }
+        } catch (e: GameException) {
+            errorResponse(e.message ?: "未知错误")
+        } catch (e: Exception) {
+            Log.e(TAG, "handleGameFold", e)
+            errorResponse("弃牌失败: ${e.message}")
+        }
+    }
+
+    private fun handleGameNextRound(session: IHTTPSession): Response {
+        return try {
+            when (session.method) {
+                Method.POST -> gameResponse(gameManager.nextRound())
+                else -> errorResponse("仅支持 POST")
+            }
+        } catch (e: GameException) {
+            errorResponse(e.message ?: "未知错误")
+        } catch (e: Exception) {
+            Log.e(TAG, "handleGameNextRound", e)
+            errorResponse("进入下一轮失败: ${e.message}")
+        }
+    }
+
+    private fun handleGamePrevRound(session: IHTTPSession): Response {
+        return try {
+            when (session.method) {
+                Method.POST -> gameResponse(gameManager.prevRound())
+                else -> errorResponse("仅支持 POST")
+            }
+        } catch (e: GameException) {
+            errorResponse(e.message ?: "未知错误")
+        } catch (e: Exception) {
+            Log.e(TAG, "handleGamePrevRound", e)
+            errorResponse("回退上一轮失败: ${e.message}")
+        }
+    }
+
+    private fun handleGameSettle(session: IHTTPSession): Response {
+        return try {
+            when (session.method) {
+                Method.POST -> {
+                    val json = parseBodyJson(session)
+                    val sidePotsArr = json.getJSONArray("sidePots")
+                    val sidePots = mutableListOf<com.lcurase.chips.server.SettleSidePot>()
+                    for (i in 0 until sidePotsArr.length()) {
+                        val item = sidePotsArr.getJSONObject(i)
+                        val potIndex = item.getInt("potIndex")
+                        val winnerIdsArr = item.getJSONArray("winnerIds")
+                        val winnerIds = mutableListOf<Long>()
+                        for (j in 0 until winnerIdsArr.length()) {
+                            winnerIds.add(winnerIdsArr.getLong(j))
+                        }
+                        sidePots.add(
+                            com.lcurase.chips.server.SettleSidePot(potIndex, winnerIds)
+                        )
+                    }
+                    gameResponse(gameManager.settle(com.lcurase.chips.server.SettleRequest(sidePots)))
+                }
+                else -> errorResponse("仅支持 POST")
+            }
+        } catch (e: GameException) {
+            errorResponse(e.message ?: "未知错误")
+        } catch (e: Exception) {
+            Log.e(TAG, "handleGameSettle", e)
+            errorResponse("结算失败: ${e.message}")
+        }
+    }
+
+    private fun handleGameNew(session: IHTTPSession): Response {
+        return try {
+            when (session.method) {
+                Method.POST -> gameResponse(gameManager.newGame())
+                else -> errorResponse("仅支持 POST")
+            }
+        } catch (e: GameException) {
+            errorResponse(e.message ?: "未知错误")
+        } catch (e: Exception) {
+            Log.e(TAG, "handleGameNew", e)
+            errorResponse("新牌局失败: ${e.message}")
         }
     }
 
@@ -386,9 +611,8 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
         }
     }
 
-    private fun serveHtml(): Response {
-        // 优先从外部存储读取 index.html，便于更新
-        val externalHtmlFile = File(filesDir, "index.html")
+    private fun serveHtml(filename: String = "index.html"): Response {
+        val externalHtmlFile = File(filesDir, filename)
         
         if (externalHtmlFile.exists()) {
             Log.d(TAG, "Loading HTML from external storage: ${externalHtmlFile.absolutePath}")
@@ -399,11 +623,18 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
             }
         }
         
-        // 回退到 assets 中的默认 HTML
-        Log.d(TAG, "Loading HTML from assets")
-        val html = context.assets.open("index.html").bufferedReader().use { it.readText() }
+        Log.d(TAG, "Loading HTML from assets: $filename")
+        val html = context.assets.open(filename).bufferedReader().use { it.readText() }
         return newFixedLengthResponse(html).apply {
             addHeader("Content-Type", "text/html; charset=UTF-8")
+        }
+    }
+
+    private fun serveAsset(filename: String, mimeType: String): Response {
+        Log.d(TAG, "Loading asset: $filename")
+        val content = context.assets.open(filename).bufferedReader().use { it.readText() }
+        return newFixedLengthResponse(Response.Status.OK, mimeType, content).apply {
+            addHeader("Cache-Control", "no-cache")
         }
     }
 

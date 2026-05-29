@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
     private var showQrDialog by mutableStateOf(false)
     private var showControlDialog by mutableStateOf(false)
     private var qrBitmap by mutableStateOf<Bitmap?>(null)
+    private var selectedMode by mutableStateOf<String?>(null)
     private lateinit var webView: WebView
     private lateinit var userDao: UserDao
 
@@ -153,6 +154,18 @@ class MainActivity : ComponentActivity() {
         fun log(message: String) {
             Log.d(TAG, "log: $message")
         }
+
+        @JavascriptInterface
+        fun goBackToModeSelect() {
+            val act = activityRef.get() ?: return
+            act.runOnUiThread {
+                act.goBackToModeSelect()
+            }
+        }
+    }
+
+    fun goBackToModeSelect() {
+        selectedMode = null
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -160,62 +173,74 @@ class MainActivity : ComponentActivity() {
     fun PokerChipsApp() {
         val context = LocalContext.current
         val ipAddress = NetworkUtil.getLocalIpAddress(context)
+        val localIp = ipAddress ?: "localhost"
+        val mode = selectedMode
+        val currentUrl = if (mode != null) "http://$localIp:$serverPort/$mode.html" else "http://$localIp:$serverPort"
+
         MaterialTheme {
             Column(
-                modifier = Modifier
-                    .fillMaxSize(),
+                modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("积分管理系统")
-                Row {
-                    Button(
-                        onClick = {
-                            if (ipAddress == null) {
-                                Toast.makeText(
-                                    context,
-                                    "无法获取本机IP，请连接Wi-Fi",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                return@Button
-                            }
-                            val url = "http://$ipAddress:$serverPort"
-                            qrBitmap = QRCodeUtil.generate(url)
-                            showQrDialog = true
-                        }
+                // Text("积分管理系统")
+
+                // ===== 模式未选择：显示选择界面 =====
+                if (mode == null) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 40.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("生成房间二维码")
-                    }
-                    Button(
-                        modifier = Modifier.padding(start = 10.dp),
-                        onClick = {
-                            showControlDialog = true
+                        Text(
+                            "选择模式",
+                            style = MaterialTheme.typography.h5,
+                            modifier = Modifier.padding(bottom = 24.dp)
+                        )
+                        Button(
+                            onClick = { selectedMode = "points" },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(80.dp)
+                                .padding(bottom = 12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                backgroundColor = Color(0xFF667eea)
+                            )
+                        ) {
+                            Text("💰 积分模式", fontSize = MaterialTheme.typography.h6.fontSize)
                         }
-                    ) {
-                        Text("调控")
-                    }
-                    Button(
-                        modifier = Modifier.padding(start = 10.dp),
-                        onClick = {
+                        Button(
+                            onClick = { selectedMode = "poker" },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(80.dp)
+                                .padding(bottom = 12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                backgroundColor = Color(0xFFf5576c)
+                            )
+                        ) {
+                            Text("🃏 德扑模式", fontSize = MaterialTheme.typography.h6.fontSize)
+                        }
+
+                        Button( modifier = Modifier
+                            .fillMaxWidth()
+                            .height(80.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                backgroundColor = Color(0xFFFFFFFF)
+                            ), onClick = {
                             AlertDialog.Builder(context)
                                 .setTitle("⚠️ 清空所有数据")
                                 .setMessage("确定要清空所有用户、日志和累计数据吗？此操作不可恢复！")
                                 .setPositiveButton("确认") { _, _ ->
-                                    // 发送清空请求到本地服务器
                                     val url = "http://localhost:$serverPort/api/clear"
                                     Thread {
                                         try {
-                                            val response =
-                                                URL(url).openConnection().getInputStream()
-                                                    .bufferedReader().use { it.readText() }
+                                            URL(url).openConnection().getInputStream().bufferedReader()
+                                                .use { it.readText() }
                                             runOnUiThread {
-                                                Toast.makeText(
-                                                    context,
-                                                    "✅ 数据已清空",
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
-                                                // 刷新 WebView
-                                                webView.reload()
+                                                Toast.makeText(context, "✅ 数据已清空", Toast.LENGTH_SHORT).show()
                                             }
                                         } catch (e: Exception) {
                                             runOnUiThread {
@@ -225,72 +250,99 @@ class MainActivity : ComponentActivity() {
                                                     Toast.LENGTH_LONG
                                                 ).show()
                                             }
-                                            e.printStackTrace()
                                         }
                                     }.start()
-                                }
-                                .setNegativeButton("取消", null)
-                                .show()
-                        }
-                    ) {
-                        Text("清空")
+                                }.setNegativeButton("取消", null).show()
+                        }) { Text("清空") }
                     }
+
+//                    Row {
+//                        Button(onClick = {
+//                            if (ipAddress == null) {
+//                                Toast.makeText(context, "无法获取本机IP，请连接Wi-Fi", Toast.LENGTH_SHORT).show()
+//                                return@Button
+//                            }
+//                            qrBitmap = QRCodeUtil.generate("http://$ipAddress:$serverPort")
+//                            showQrDialog = true
+//                        }) { Text("房间二维码") }
+//                        Button(modifier = Modifier.padding(start = 10.dp), onClick = { showControlDialog = true }) { Text("调控") }
+//                        Button(modifier = Modifier.padding(start = 10.dp), onClick = {
+//                            AlertDialog.Builder(context)
+//                                .setTitle("⚠️ 清空所有数据")
+//                                .setMessage("确定要清空所有用户、日志和累计数据吗？此操作不可恢复！")
+//                                .setPositiveButton("确认") { _, _ ->
+//                                    val url = "http://localhost:$serverPort/api/clear"
+//                                    Thread {
+//                                        try {
+//                                            URL(url).openConnection().getInputStream().bufferedReader().use { it.readText() }
+//                                            runOnUiThread { Toast.makeText(context, "✅ 数据已清空", Toast.LENGTH_SHORT).show() }
+//                                        } catch (e: Exception) {
+//                                            runOnUiThread { Toast.makeText(context, "❌ 清空失败: ${e.message}", Toast.LENGTH_LONG).show() }
+//                                        }
+//                                    }.start()
+//                                }.setNegativeButton("取消", null).show()
+//                        }) { Text("清空") }
+//                    }
                 }
 
-
-                // 内嵌 WebView 显示当前页面
-                Box(modifier = Modifier.weight(1f)) {
-                    val localIp = ipAddress ?: "localhost"
-                    val url = "http://$localIp:$serverPort"
-                    Log.d(TAG, "PokerChipsApp: $url")
-                    AndroidView(
-                        factory = { ctx ->
-                            WebView(ctx).apply {
-                                settings.javaScriptEnabled = true
-                                settings.domStorageEnabled = true
-//                                webViewClient = WebViewClient()
-                                webViewClient = object : WebViewClient() {
-                                    override fun onPageFinished(view: WebView?, url: String?) {
-                                        super.onPageFinished(view, url)
-                                        val js = "window.serverUrl = 'http://$localIp:$serverPort';"
-                                        webView.evaluateJavascript(js, null)
-
-//                                        webView.evaluateJavascript("loadUsers();", null)
-                                    }
-                                }
-                                this@MainActivity.webView = this
-                                addJavascriptInterface(
-                                    WebAppInterface(this@MainActivity),
-                                    "Android"
-                                ) // 👈 注册接口
-                                loadUrl(url)
+                // ===== 模式已选择：显示 WebView =====
+                if (mode != null) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { selectedMode = null }) {
+                            Text("← 切换模式")
+                        }
+                        Button(onClick = {
+                            if (ipAddress == null) {
+                                Toast.makeText(context, "无法获取本机IP", Toast.LENGTH_SHORT).show()
+                                return@Button
                             }
-                        },
-                        update = { webView ->
-                            webView.loadUrl(url) // 支持更新
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
+                            qrBitmap = QRCodeUtil.generate("http://$ipAddress:$serverPort/$mode.html")
+                            showQrDialog = true
+                        }) { Text("二维码") }
+                        Button(onClick = { showControlDialog = true }) { Text("调控") }
+                    }
+
+                    Box(modifier = Modifier.weight(1f)) {
+                        AndroidView(
+                            factory = { ctx ->
+                                WebView(ctx).apply {
+                                    settings.javaScriptEnabled = true
+                                    settings.domStorageEnabled = true
+                                    webViewClient = object : WebViewClient() {
+                                        override fun onPageFinished(view: WebView?, url: String?) {
+                                            super.onPageFinished(view, url)
+                                            webView.evaluateJavascript(
+                                                "window.serverUrl = 'http://$localIp:$serverPort';",
+                                                null
+                                            )
+                                            webView.evaluateJavascript("window.appMode = true;", null)
+                                        }
+                                    }
+                                    this@MainActivity.webView = this
+                                    addJavascriptInterface(WebAppInterface(this@MainActivity), "Android")
+                                    loadUrl(currentUrl)
+                                }
+                            },
+                            update = { wv -> wv.loadUrl(currentUrl) },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
             }
 
-            // 二维码弹窗（Compose Dialog）
+            // 二维码弹窗
             if (showQrDialog && qrBitmap != null) {
                 AlertDialog(
                     onDismissRequest = { showQrDialog = false },
-                    title = { Text("扫描加入房间") },
+                    title = { Text(if (mode != null) "扫码加入${if (mode == "poker") "德扑" else "积分"}模式" else "扫描加入房间") },
                     text = {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(0.dp, 20.dp),
+                                .padding(0.dp, 20.dp)
                         ) {
-                            Text(
-                                text = "请使用其他设备浏览器扫描",
-                                color = Color.Gray
-                            )
+                            Text(text = "请使用其他设备浏览器扫描", color = Color.Gray)
                             Spacer(modifier = Modifier.height(16.dp))
                             Image(
                                 bitmap = qrBitmap!!.asImageBitmap(),
@@ -302,12 +354,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     },
-                    confirmButton = {
-                        TextButton(onClick = { showQrDialog = false }) {
-                            Text("关闭")
-                        }
-                    },
-                    dismissButton = null
+                    confirmButton = { TextButton(onClick = { showQrDialog = false }) { Text("关闭") } }
                 )
             }
 
@@ -315,13 +362,8 @@ class MainActivity : ComponentActivity() {
             if (showControlDialog) {
                 ControlDialog(
                     onDismiss = { showControlDialog = false },
-                    context = context,
-                    userDao = userDao,
-                    httpServer = httpServer,
-                    onAction = {
-                        // 操作完成后刷新 WebView
-                        webView.reload()
-                    }
+                    context = context, userDao = userDao, httpServer = httpServer,
+                    onAction = { if (mode != null) webView.reload() }
                 )
             }
         }
@@ -403,8 +445,9 @@ class MainActivity : ComponentActivity() {
 //                            }
 //                        }
                         var selectedUser by remember { mutableStateOf(users.firstOrNull()) }
-                        LazyRow(modifier = Modifier
-                            .fillMaxWidth()
+                        LazyRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
                         ) {
                             items(users.size) { index ->
                                 val user = users[index]

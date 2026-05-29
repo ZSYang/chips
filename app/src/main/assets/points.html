@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>积分系统 - 积分模式</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
+    <link rel="stylesheet" href="/global.css">
+</head>
+<body class="column">
+    <div class="section-header">
+        <!-- <button class="back-btn" onclick="if(window.appMode){Android.goBackToModeSelect()}else{location.href='/'}">← 返回</button> -->
+    </div>
+    <div class="header" onclick="refreshLogs()">
+        <div id="userAvatarContainer" class="avatar-container" onclick="selectAvatar()"></div>
+        <div class="user-info">
+            <input id="userName" placeholder="请输入姓名" />
+        </div>
+    </div>
+
+    <div class="stats">
+        <div class="stat-card center rank" onclick="openRankModal()"><span>积分排行</span></div>
+        <div class="stat-card center borrow" onclick="openModal('borrow')">借贷</div>
+        <div class="stat-card" onclick="refresh()">
+            <div class="stat-title">桌面积分</div>
+            <div class="stat-value" id="totalScore">0</div>
+        </div>
+        <div class="stat-card" onclick="refresh()">
+            <div class="stat-title">个人积分</div>
+            <div class="stat-value" id="userScore">0</div>
+        </div>
+    </div>
+
+    <div class="section">
+        <span style="font-weight: bold;">操作日志</span>
+        <span style="margin-left: 12px;">
+            <span id="filterPersonal" style="color: #007bff; cursor: pointer;" onclick="setLogFilter('personal')">个人</span>
+            <span style="color: #ccc;">|</span>
+            <span id="filterAll" style="color: #000; cursor: pointer;" onclick="setLogFilter('all')">全部</span>
+        </span>
+        <div id="logs" class="log-entry"></div>
+    </div>
+
+    <div class="buttons">
+        <button class="btn-reclaim" onclick="openModal('reclaim')">收回</button>
+        <button class="btn-spend" onclick="openModal('spend')">支出</button>
+    </div>
+
+    <div id="modalLoading" class="loading"><div class="loader"></div></div>
+
+    <div id="modal" class="modal-overlay" onclick="handleModalClick(event)">
+        <div class="modal cash" onclick="event.stopPropagation()">
+            <h3 id="modalTitle">选择金额</h3>
+            <input type="number" id="amountInput" class="amount-input" value="0">
+            <div class="quick-buttons">
+                <button type="button" class="quick-btn" onclick="setAmount(1)">1</button>
+                <button type="button" class="quick-btn" onclick="setAmount(2)">2</button>
+                <button type="button" class="quick-btn" onclick="setAmount(3)">3</button>
+                <button type="button" class="quick-btn" onclick="setAmount(4)">4</button>
+                <button type="button" class="quick-btn" onclick="setAmount(5)">5</button>
+                <button type="button" class="quick-btn" onclick="setAmount(10)">10</button>
+                <button type="button" class="quick-btn" onclick="setAmount(20)">20</button>
+                <button type="button" class="quick-btn" onclick="setAmount(30)">30</button>
+                <button type="button" class="quick-btn" onclick="setAmount(50)">50</button>
+                <button type="button" class="quick-btn" onclick="setAmount(100)">100</button>
+            </div>
+            <button class="confirm-btn" onclick="submitAmount()">确认</button>
+        </div>
+    </div>
+
+    <div id="modalrank" class="modal-overlay" onclick="handleModalClick(event)">
+        <div class="modal" onclick="event.stopPropagation()">
+            <h3>积分排行</h3>
+            <span class="close" onclick="closeModal()">关闭</span>
+            <ul id="rankList"></ul>
+        </div>
+    </div>
+
+    <input type="file" id="avatarInput" accept="image/*" style="display: none;" onchange="handleAvatarSelected(this.files)" />
+
+    <script src="/common.js"></script>
+    <script>
+        window.__pageMode = 'points';
+
+        var logFilter = 'personal';
+
+        function setLogFilter(filter) {
+            logFilter = filter;
+            document.getElementById('filterPersonal').style.color = filter === 'personal' ? '#007bff' : '#000';
+            document.getElementById('filterAll').style.color = filter === 'all' ? '#007bff' : '#000';
+            loadLogs();
+        }
+
+        function refreshLogs() {
+            loadLogs();
+        }
+
+        function loadLogs() {
+            fetchAndRenderLogs('logs', logFilter, userId, 'totalScore');
+        }
+
+        function refresh() {
+            loadUsers();
+            loadLogs();
+        }
+
+        function openModal(type) {
+            if (!currentUser || !currentUser.id) { showToast("用户未加载"); return; }
+            var title = '';
+            if (type === 'borrow') title = "借贷积分";
+            else if (type === 'reclaim') title = "收回积分";
+            else if (type === 'spend') title = "支出积分";
+            else { showToast("未知操作"); return; }
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('amountInput').value = '0';
+            document.getElementById('modal').style.display = 'flex';
+            document.getElementById('amountInput').dataset.type = type;
+        }
+
+        function setAmount(val) {
+            var current = parseInt(document.getElementById('amountInput').value) || 0;
+            document.getElementById('amountInput').value = current + parseInt(val);
+        }
+
+        var isSubmitting = false;
+        function submitAmount() {
+            document.getElementById('modalLoading').style.display = 'flex';
+            if (isSubmitting) { showToast("正在提交，请稍后"); document.getElementById('modalLoading').style.display = 'none'; return; }
+            isSubmitting = true;
+            var input = document.getElementById('amountInput');
+            var amount = parseInt(input.value);
+            var type = input.dataset.type;
+            if (isNaN(amount) || amount <= 0) { showToast("请输入有效金额"); isSubmitting = false; document.getElementById('modalLoading').style.display = 'none'; return; }
+
+            fetch(serverUrl + '/api/update', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userId: userId, delta: amount, type: type })
+            }).then(function (res) {
+                if (res.ok) { closeModal(); loadUsers(); loadLogs(); }
+                else { showToast("提交失败"); }
+            }).catch(function (e) { showToast("网络错误"); console.error(e); })
+            .finally(function () { isSubmitting = false; document.getElementById('modalLoading').style.display = 'none'; });
+        }
+
+        function closeModal() {
+            loadLogs();
+            document.getElementById('modal').style.display = 'none';
+            document.getElementById('modalrank').style.display = 'none';
+        }
+
+        function handleModalClick(event) {
+            if (event.target === document.getElementById('modal')) { closeModal(); }
+            if (event.target === document.getElementById('modalrank')) { closeModal(); }
+        }
+
+        function openRankModal() {
+            fetch(serverUrl + '/api/rank')
+                .then(function (res) { return res.json(); })
+                .then(function (data) {
+                    var users = data.data.sort(function (a, b) { return b.personalScore - a.personalScore; });
+                    var list = document.getElementById('rankList');
+                    list.innerHTML = users.map(function (user, index) {
+                        return '<li class="rankLi flex aCenter jStart">' +
+                            '<span style="min-width:30px;margin-right:5px;">' + (index + 1) + '：</span>' +
+                            '<div class="column">' +
+                            '<div class="flex aCenter jStart">' +
+                            (user.avatarUrl
+                                ? '<img src="' + replaceUrl(user.avatarUrl) + '" style="width:40px;height:40px;border-radius:50%;margin-right:12px;object-fit:cover;" alt="' + user.name.charAt(0) + '">'
+                                : '<div style="width:40px;height:40px;background:#ccc;border-radius:50%;font-size:18px;color:#666;margin-right:12px;" class="center">' + user.name.charAt(0) + '</div>') +
+                            '<strong style="margin-right:5px;">' + user.name + '</strong>' +
+                            '</div>' +
+                            '<div class="flex aCenter jStart">' +
+                            '<span>(持有：' + user.personalScore + ' )</span>' +
+                            '<span>(借贷：' + user.borrowScore + ')</span>' +
+                            '</div>' +
+                            '</div>' +
+                            '</li>';
+                    }).join('');
+                    document.getElementById('modalrank').style.display = 'flex';
+                }).catch(function () { showToast("用户未加载"); });
+        }
+
+        setupUserNameInput('userName');
+
+        var logInterval;
+        document.addEventListener('visibilitychange', function () {
+            if (document.hidden) { clearInterval(logInterval); }
+            else { logInterval = setInterval(loadLogs, 3000); }
+        });
+
+        loadUsers();
+        logInterval = setInterval(loadLogs, 3000);
+    </script>
+</body>
+</html>

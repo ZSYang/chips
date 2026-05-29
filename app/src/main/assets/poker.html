@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>积分系统 - 德扑模式</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
+    <link rel="stylesheet" href="/global.css">
+</head>
+<body>
+    <div class="section-header">
+        <!-- <button class="back-btn" onclick="if(window.appMode){Android.goBackToModeSelect()}else{location.href='/'}">← 返回</button> -->
+        <span id="pokerRoundLabel" style="font-weight:bold; font-size:16px;">第 0 轮</span>
+    </div>
+    <div class="header" onclick="refreshLogs()">
+        <div id="pokerAvatarContainer" class="avatar-container" onclick="selectAvatar()"></div>
+        <div class="user-info">
+            <input id="pokerUserName" placeholder="请输入姓名" />
+        </div>
+    </div>
+
+    <div class="poker-stats">
+        <div class="stat-card" style="flex:1; background:linear-gradient(to bottom,#ffd54f,#ffb300); color:white;">
+            <div class="stat-title">底池总额</div>
+            <div class="stat-value" id="pokerTotalPot">0</div>
+        </div>
+        <div class="stat-card" style="flex:1;">
+            <div class="stat-title">个人积分</div>
+            <div class="stat-value" id="pokerUserScore">0</div>
+        </div>
+    </div>
+
+    <div id="sidePotsContainer" style="margin-bottom:10px;"></div>
+
+    <div class="poker-buttons">
+        <button class="btn-bet" onclick="pokerOpenBet()">下注</button>
+        <button class="btn-undo" onclick="pokerOpenReclaim()">收回</button>
+        <button class="btn-check" onclick="pokerAction('check')">过牌</button>
+        <button class="btn-allin-btn" onclick="pokerAction('allin')">All-in</button>
+        <button class="btn-fold" onclick="pokerAction('fold')">弃牌</button>
+        <button class="btn-nextround" onclick="pokerNextRound()">下一轮</button>
+        <button class="btn-prevround" onclick="pokerPrevRound()">上一轮</button>
+        <button class="btn-settle" onclick="pokerOpenSettle()">结算</button>
+        <button class="btn-newgame" onclick="pokerNewGame()">新牌局</button>
+    </div>
+
+    <div class="table-section" id="pokerTableContainer" style="margin-bottom:8px;">
+        <table id="pokerTable"></table>
+    </div>
+
+    <div class="section" style="flex:1; min-height:120px;">
+        <div class="section-header">
+            <span style="font-weight: bold;">操作日志</span>
+            <span style="margin-left: 12px;">
+                <span id="pokerFilterPersonal" style="color: #007bff; cursor: pointer;" onclick="pokerSetLogFilter('personal')">个人</span>
+                <span style="color: #ccc;">|</span>
+                <span id="pokerFilterAll" style="color: #000; cursor: pointer;" onclick="pokerSetLogFilter('all')">全部</span>
+            </span>
+        </div>
+        <div id="pokerLogs" class="log-entry"></div>
+    </div>
+
+    <div id="modalLoading" class="loading"><div class="loader"></div></div>
+
+    <div id="pokerModal" class="modal-overlay" onclick="pokerHandleModalClick(event)">
+        <div class="modal cash" onclick="event.stopPropagation()">
+            <h3 id="pokerModalTitle">选择金额</h3>
+            <input type="number" id="pokerAmountInput" class="amount-input" value="0">
+            <div class="quick-buttons">
+                <button type="button" class="quick-btn" onclick="pokerSetAmount(1)">1</button>
+                <button type="button" class="quick-btn" onclick="pokerSetAmount(2)">2</button>
+                <button type="button" class="quick-btn" onclick="pokerSetAmount(3)">3</button>
+                <button type="button" class="quick-btn" onclick="pokerSetAmount(4)">4</button>
+                <button type="button" class="quick-btn" onclick="pokerSetAmount(5)">5</button>
+                <button type="button" class="quick-btn" onclick="pokerSetAmount(10)">10</button>
+                <button type="button" class="quick-btn" onclick="pokerSetAmount(20)">20</button>
+                <button type="button" class="quick-btn" onclick="pokerSetAmount(30)">30</button>
+                <button type="button" class="quick-btn" onclick="pokerSetAmount(50)">50</button>
+                <button type="button" class="quick-btn" onclick="pokerSetAmount(100)">100</button>
+            </div>
+            <button class="confirm-btn" onclick="pokerSubmitAmount()">确认</button>
+        </div>
+    </div>
+
+    <div id="pokerSettleModal" class="modal-overlay" onclick="pokerSettleModalClick(event)">
+        <div class="modal" style="width:90%; max-height:80%; overflow:auto; padding:20px;" onclick="event.stopPropagation()">
+            <h3>🏆 结算</h3>
+            <div id="settlePotsContainer"></div>
+            <button class="confirm-btn" onclick="pokerSubmitSettle()" style="margin-top:10px;">确认结算</button>
+            <button class="confirm-btn" onclick="pokerCloseSettle()" style="margin-top:6px; background:#999;">取消</button>
+        </div>
+    </div>
+
+    <input type="file" id="avatarInput" accept="image/*" style="display: none;" onchange="handleAvatarSelected(this.files)" />
+
+    <script src="/common.js"></script>
+    <script>
+        window.__pageMode = 'poker';
+
+        var pokerGameState = null;
+        var pokerInterval = null;
+        var pokerLogFilter = 'personal';
+        var pokerIsSubmitting = false;
+        var pokerModalType = '';
+
+        function refreshLogs() {
+            pokerLoadLogs();
+        }
+
+        function pokerInitGame() {
+            fetch(serverUrl + '/api/game/state', { method: 'GET' })
+                .then(function (res) { return res.json(); })
+                .then(function (state) {
+                    if (state && state.isActive) {
+                        pokerGameState = state;
+                        pokerRefreshUI();
+                    } else {
+                        return fetch(serverUrl + '/api/game/init', { method: 'POST' }).then(function (r) { return r.json(); });
+                    }
+                })
+                .then(function (initState) {
+                    if (initState) { pokerGameState = initState; pokerRefreshUI(); }
+                })
+                .catch(function (e) {
+                    console.error('初始化牌局失败:', e);
+                    fetch(serverUrl + '/api/game/init', { method: 'POST' })
+                        .then(function (r) { return r.json(); })
+                        .then(function (s) { pokerGameState = s; pokerRefreshUI(); })
+                        .catch(function (e2) { console.error('初始化牌局失败:', e2); });
+                });
+        }
+
+        function pokerPollState() {
+            fetch(serverUrl + '/api/game/state', { method: 'GET' })
+                .then(function (res) { return res.json(); })
+                .then(function (state) { pokerGameState = state; pokerRefreshUI(); })
+                .catch(function (e) { console.error('轮询状态失败:', e); });
+        }
+
+        function pokerRefreshUI() {
+            if (!pokerGameState) return;
+            loadUsers();
+            pokerLoadLogs();
+
+            var roundLabel = document.getElementById('pokerRoundLabel');
+            if (roundLabel) {
+                roundLabel.textContent = pokerGameState.isActive ? '第 ' + pokerGameState.roundIndex + ' 轮' : '牌局已结束';
+            }
+
+            var potEl = document.getElementById('pokerTotalPot');
+            if (potEl) potEl.textContent = pokerGameState.totalPot || 0;
+
+            pokerRenderTable();
+            pokerRenderSidePots();
+            pokerUpdateButtons();
+        }
+
+        function pokerRenderTable() {
+            if (!pokerGameState || !pokerGameState.players) return;
+            var table = document.getElementById('pokerTable');
+            if (!table) return;
+
+            var players = pokerGameState.players;
+            var rounds = pokerGameState.rounds || [];
+
+            var html = '<thead><tr><th>玩家</th>';
+            for (var ri = 0; ri < rounds.length; ri++) {
+                html += '<th>第' + rounds[ri].roundIndex + '轮</th>';
+            }
+            html += '<th>状态</th></tr></thead><tbody>';
+
+            for (var pi = 0; pi < players.length; pi++) {
+                var p = players[pi];
+                html += '<tr><td><strong>' + p.name + '</strong></td>';
+
+                for (var ri = 0; ri < rounds.length; ri++) {
+                    var actions = rounds[ri].playerActions || {};
+                    var action = actions[String(p.userId)] || '-';
+                    var cellClass = '';
+                    if (action === '弃牌') cellClass = ' style="color:#c62828;"';
+                    else if (action.indexOf('梭哈') >= 0) cellClass = ' style="color:#f57f17;font-weight:bold;"';
+                    else if (action === '过') cellClass = ' style="color:#2e7d32;"';
+                    html += '<td' + cellClass + '>' + action + '</td>';
+                }
+
+                var statusHtml = '';
+                if (p.folded) statusHtml = '<span class="status-badge status-folded">已弃牌</span>';
+                else if (p.isAllIn) statusHtml = '<span class="status-badge status-allin">All-in</span>';
+                else if (p.hasActedThisRound) statusHtml = '<span class="status-badge status-active">已行动</span>';
+                else statusHtml = '<span class="status-badge status-active">等待中</span>';
+
+                html += '<td>' + statusHtml + '</td></tr>';
+            }
+            html += '</tbody>';
+            table.innerHTML = html;
+        }
+
+        function pokerRenderSidePots() {
+            var container = document.getElementById('sidePotsContainer');
+            if (!container) return;
+            if (!pokerGameState.sidePots || pokerGameState.sidePots.length === 0) {
+                container.innerHTML = '';
+                return;
+            }
+            var html = '';
+            pokerGameState.sidePots.forEach(function (sp) {
+                var label = sp.potIndex === 0 ? '主池' : '边池' + sp.potIndex;
+                html += '<div class="sidepot-box">' +
+                    '<div class="sidepot-title">' + label + '：' + sp.amount + ' 分</div>' +
+                    '<div style="font-size:12px;color:#666;">可赢取：' + sp.eligibleNames.join('、') + '</div>' +
+                    '</div>';
+            });
+            container.innerHTML = html;
+        }
+
+        function pokerUpdateButtons() {
+            if (!pokerGameState) return;
+            var isActive = pokerGameState.isActive;
+            var canNext = pokerGameState.canNextRound;
+            var canSettle = pokerGameState.canSettle;
+
+            function getBtn(text) {
+                var btns = document.querySelectorAll('.poker-buttons button');
+                for (var i = 0; i < btns.length; i++) {
+                    if (btns[i].textContent.trim() === text) return btns[i];
+                }
+                return null;
+            }
+
+            function setBtn(text, disabled) {
+                var btn = getBtn(text);
+                if (btn) btn.disabled = disabled;
+            }
+
+            setBtn('下注', !isActive);
+            setBtn('收回', !isActive);
+            setBtn('过牌', !isActive);
+            setBtn('All-in', !isActive);
+            setBtn('弃牌', !isActive);
+            setBtn('下一轮', !isActive || !canNext);
+            setBtn('上一轮', !isActive || pokerGameState.roundIndex <= 0);
+            setBtn('结算', !isActive || !canSettle);
+            setBtn('新牌局', !isActive);
+        }
+
+        function pokerOpenBet() {
+            if (pokerIsSubmitting) return;
+            pokerModalType = 'bet';
+            document.getElementById('pokerModalTitle').textContent = '下注积分';
+            document.getElementById('pokerAmountInput').value = '0';
+            document.getElementById('pokerModal').style.display = 'flex';
+        }
+
+        function pokerOpenReclaim() {
+            if (pokerIsSubmitting) return;
+            if (!pokerGameState) return;
+            var myPlayer = null;
+            for (var i = 0; i < pokerGameState.players.length; i++) {
+                if (pokerGameState.players[i].userId == userId) { myPlayer = pokerGameState.players[i]; break; }
+            }
+            if (!myPlayer) { showToast('你不在牌局中'); return; }
+            if (myPlayer.currentRoundBet <= 0) { showToast('本轮无下注可收回'); return; }
+            pokerModalType = 'reclaim';
+            document.getElementById('pokerModalTitle').textContent = '收回下注（最大' + myPlayer.currentRoundBet + '）';
+            document.getElementById('pokerAmountInput').value = '0';
+            document.getElementById('pokerModal').style.display = 'flex';
+        }
+
+        function pokerSetAmount(val) {
+            var input = document.getElementById('pokerAmountInput');
+            var current = parseInt(input.value) || 0;
+            input.value = current + parseInt(val);
+        }
+
+        function pokerSubmitAmount() {
+            document.getElementById('modalLoading').style.display = 'flex';
+            if (pokerIsSubmitting) { showToast("正在提交"); document.getElementById('modalLoading').style.display = 'none'; return; }
+            pokerIsSubmitting = true;
+            var amount = parseInt(document.getElementById('pokerAmountInput').value);
+            if (isNaN(amount) || amount <= 0) { showToast("请输入有效金额"); pokerIsSubmitting = false; document.getElementById('modalLoading').style.display = 'none'; return; }
+
+            var url = pokerModalType === 'bet' ? serverUrl + '/api/game/bet' : serverUrl + '/api/game/reclaim';
+            fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userId: userId, amount: amount })
+            }).then(function (res) {
+                if (res.ok) {
+                    return res.json().then(function (s) { pokerGameState = s; pokerRefreshUI(); document.getElementById('pokerModal').style.display = 'none'; });
+                } else {
+                    return res.json().then(function (e) { showToast(e.error || '操作失败'); });
+                }
+            }).catch(function (e) { showToast("网络错误"); console.error(e); })
+            .finally(function () { pokerIsSubmitting = false; document.getElementById('modalLoading').style.display = 'none'; });
+        }
+
+        function pokerHandleModalClick(event) {
+            if (event.target === document.getElementById('pokerModal')) {
+                document.getElementById('pokerModal').style.display = 'none';
+            }
+        }
+
+        function pokerAction(action) {
+            if (pokerIsSubmitting) return;
+            if (action === 'fold' && !confirm('确定要弃牌吗？已下注筹码不退。')) return;
+            document.getElementById('modalLoading').style.display = 'flex';
+            pokerIsSubmitting = true;
+            var url = serverUrl + '/api/game/' + action;
+            fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userId: userId })
+            }).then(function (res) {
+                if (res.ok) {
+                    return res.json().then(function (s) { pokerGameState = s; pokerRefreshUI(); });
+                } else {
+                    return res.json().then(function (e) { showToast(e.error || '操作失败'); });
+                }
+            }).catch(function (e) { showToast("网络错误"); console.error(e); })
+            .finally(function () { pokerIsSubmitting = false; document.getElementById('modalLoading').style.display = 'none'; });
+        }
+
+        function pokerNextRound() {
+            if (pokerIsSubmitting) return;
+            document.getElementById('modalLoading').style.display = 'flex';
+            pokerIsSubmitting = true;
+            fetch(serverUrl + '/api/game/nextRound', { method: 'POST' })
+                .then(function (res) {
+                    if (res.ok) {
+                        return res.json().then(function (s) { pokerGameState = s; pokerRefreshUI(); });
+                    } else {
+                        return res.json().then(function (e) { showToast(e.error || '还有玩家未跟注到相同金额'); });
+                    }
+                }).catch(function (e) { showToast("网络错误"); console.error(e); })
+                .finally(function () { pokerIsSubmitting = false; document.getElementById('modalLoading').style.display = 'none'; });
+        }
+
+        function pokerPrevRound() {
+            if (pokerIsSubmitting) return;
+            if (!confirm('回退将删除当前轮所有操作，积分会恢复到上一轮开始时的状态。是否继续？')) return;
+            document.getElementById('modalLoading').style.display = 'flex';
+            pokerIsSubmitting = true;
+            fetch(serverUrl + '/api/game/prevRound', { method: 'POST' })
+                .then(function (res) {
+                    if (res.ok) {
+                        return res.json().then(function (s) { pokerGameState = s; pokerRefreshUI(); });
+                    } else {
+                        return res.json().then(function (e) { showToast(e.error || '回退失败'); });
+                    }
+                }).catch(function (e) { showToast("网络错误"); console.error(e); })
+                .finally(function () { pokerIsSubmitting = false; document.getElementById('modalLoading').style.display = 'none'; });
+        }
+
+        function pokerOpenSettle() {
+            if (!pokerGameState || !pokerGameState.sidePots || pokerGameState.sidePots.length === 0) {
+                showToast("暂无需要结算的边池");
+                return;
+            }
+            var container = document.getElementById('settlePotsContainer');
+            var html = '';
+            pokerGameState.sidePots.forEach(function (sp) {
+                var label = sp.potIndex === 0 ? '主池' : '边池' + sp.potIndex;
+                var eligiblePlayers = pokerGameState.players.filter(function (p) {
+                    return sp.eligibleUserIds.indexOf(p.userId) >= 0 && !p.folded;
+                });
+                html += '<div class="sidepot-box" style="text-align:left;">' +
+                    '<div class="sidepot-title">' + label + '：' + sp.amount + ' 分 — 选择赢家（可多选，均分）</div>' +
+                    '<ul class="settle-player-list">';
+                eligiblePlayers.forEach(function (ep) {
+                    html += '<li><label>' +
+                        '<input type="checkbox" class="settle-cb" data-potindex="' + sp.potIndex + '" data-userid="' + ep.userId + '">' +
+                        ep.name + '（持有' + ep.personalScore + '，下注' + ep.totalBet + '）' +
+                        '</label></li>';
+                });
+                html += '</ul></div>';
+            });
+            container.innerHTML = html;
+            document.getElementById('pokerSettleModal').style.display = 'flex';
+        }
+
+        function pokerSettleModalClick(event) {
+            if (event.target === document.getElementById('pokerSettleModal')) {
+                document.getElementById('pokerSettleModal').style.display = 'none';
+            }
+        }
+
+        function pokerCloseSettle() {
+            document.getElementById('pokerSettleModal').style.display = 'none';
+        }
+
+        function pokerSubmitSettle() {
+            if (pokerIsSubmitting) return;
+            var checkboxes = document.querySelectorAll('.settle-cb:checked');
+            if (checkboxes.length === 0) { showToast("请至少选择一个赢家"); return; }
+
+            var potMap = {};
+            checkboxes.forEach(function (cb) {
+                var pi = parseInt(cb.dataset.potindex);
+                var uid = parseInt(cb.dataset.userid);
+                if (!potMap[pi]) potMap[pi] = [];
+                potMap[pi].push(uid);
+            });
+
+            var sidePots = [];
+            for (var potIndex in potMap) {
+                if (potMap.hasOwnProperty(potIndex)) {
+                    sidePots.push({ potIndex: parseInt(potIndex), winnerIds: potMap[potIndex] });
+                }
+            }
+
+            document.getElementById('modalLoading').style.display = 'flex';
+            pokerIsSubmitting = true;
+            fetch(serverUrl + '/api/game/settle', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sidePots: sidePots })
+            }).then(function (res) {
+                if (res.ok) {
+                    return res.json().then(function (s) {
+                        pokerGameState = s; pokerRefreshUI();
+                        document.getElementById('pokerSettleModal').style.display = 'none';
+                        showToast('结算完成');
+                    });
+                } else {
+                    return res.json().then(function (e) { showToast(e.error || '结算失败'); });
+                }
+            }).catch(function (e) { showToast("网络错误"); console.error(e); })
+            .finally(function () { pokerIsSubmitting = false; document.getElementById('modalLoading').style.display = 'none'; });
+        }
+
+        function pokerNewGame() {
+            if (pokerIsSubmitting) return;
+            if (!confirm('开始新牌局？当前牌局尚未结算，数据将丢失。')) return;
+            document.getElementById('modalLoading').style.display = 'flex';
+            pokerIsSubmitting = true;
+            fetch(serverUrl + '/api/game/new', { method: 'POST' })
+                .then(function (res) {
+                    if (res.ok) {
+                        return res.json().then(function (s) { pokerGameState = s; pokerRefreshUI(); });
+                    } else {
+                        return res.json().then(function (e) { showToast(e.error || '开新牌局失败'); });
+                    }
+                }).catch(function (e) { showToast("网络错误"); console.error(e); })
+                .finally(function () { pokerIsSubmitting = false; document.getElementById('modalLoading').style.display = 'none'; });
+        }
+
+        function pokerSetLogFilter(filter) {
+            pokerLogFilter = filter;
+            document.getElementById('pokerFilterPersonal').style.color = filter === 'personal' ? '#007bff' : '#000';
+            document.getElementById('pokerFilterAll').style.color = filter === 'all' ? '#007bff' : '#000';
+            pokerLoadLogs();
+        }
+
+        function pokerLoadLogs() {
+            fetchAndRenderLogs('pokerLogs', pokerLogFilter, userId, null);
+        }
+
+        setupUserNameInput('pokerUserName');
+
+        var visibilityHandler = function () {
+            if (document.hidden) { clearInterval(pokerInterval); }
+            else { pokerInterval = setInterval(pokerPollState, 2000); }
+        };
+        document.addEventListener('visibilitychange', visibilityHandler);
+
+        loadUsers();
+        pokerInitGame();
+        pokerInterval = setInterval(pokerPollState, 2000);
+    </script>
+</body>
+</html>
