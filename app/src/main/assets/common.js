@@ -1,6 +1,6 @@
-let currentUser = {};
+﻿let currentUser = {};
 let allUsers = [];
-var serverUrl = window.serverUrl || 'http://192.168.1.100:8080';
+var serverUrl = window.serverUrl || window.location.origin || 'http://192.168.1.100:8080';
 var userId = localStorage.getItem('userId') || '';
 if (userId == "") { userId = -1; }
 
@@ -104,8 +104,20 @@ function uploadAvatar(file) {
 }
 
 function loadUsers() {
-    var origin = window.location.protocol + '//' + window.location.host;
-    serverUrl = window.serverUrl || origin || 'http://192.168.1.100:8080';
+    if (typeof pokerUseMock !== 'undefined' && pokerUseMock) {
+        currentUser = { id: 1, name: '张三', avatarUrl: '', personalScore: 1000, borrowScore: 0 };
+        userId = 1;
+        updateUserAvatarDisplay();
+        var nameInputId = window.__pageMode === 'poker' ? 'pokerUserName' : 'userName';
+        var nameEl = document.getElementById(nameInputId);
+        if (nameEl && document.activeElement !== nameEl) nameEl.value = currentUser.name;
+        var scoreElId = window.__pageMode === 'poker' ? 'pokerUserScore' : 'userScore';
+        var scoreEl = document.getElementById(scoreElId);
+        if (scoreEl) scoreEl.textContent = currentUser.personalScore;
+        var borrowEl = document.getElementById('pokerUserBorrow');
+        if (borrowEl) borrowEl.textContent = currentUser.borrowScore || 0;
+        return;
+    }
     fetch(serverUrl + '/api/user?userId=' + userId)
         .then(function (res) { return res.json(); })
         .then(function (user) {
@@ -117,14 +129,19 @@ function loadUsers() {
 
             var nameInputId = window.__pageMode === 'poker' ? 'pokerUserName' : 'userName';
             var nameEl = document.getElementById(nameInputId);
-            if (nameEl) nameEl.value = currentUser.name;
+            if (nameEl && document.activeElement !== nameEl) nameEl.value = currentUser.name;
 
             var scoreElId = window.__pageMode === 'poker' ? 'pokerUserScore' : 'userScore';
             var scoreEl = document.getElementById(scoreElId);
             if (scoreEl) scoreEl.textContent = currentUser.personalScore;
+
+            var borrowEl = document.getElementById('pokerUserBorrow');
+            if (borrowEl) borrowEl.textContent = currentUser.borrowScore || 0;
         })
         .catch(function (e) {
-            showToast("加载失败" + e.message);
+            if (typeof pokerUseMock === 'undefined' || !pokerUseMock) {
+                showToast('加载失败' + e.message);
+            }
         });
 }
 

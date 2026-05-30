@@ -31,18 +31,25 @@ fun calculateSidePots(players: List<PlayerState>): List<SidePot> {
 }
 
 fun canGoNextRound(players: List<PlayerState>): Boolean {
-    val nonFoldedNonAllIn = players.filter { !it.folded && !it.isAllIn }
+    val nonFoldedNonAllIn = players.filter { !it.folded && !it.isAllIn && !it.isInactive }
     if (nonFoldedNonAllIn.size < 2) return false
-    val firstBet = nonFoldedNonAllIn.first().currentRoundBet
-    return nonFoldedNonAllIn.all { it.currentRoundBet == firstBet }
+    val effective = nonFoldedNonAllIn.filter { it.totalBet > 0 || it.hasActedThisRound }
+    if (effective.size < 2) return false
+    val firstBet = effective.first().currentRoundBet
+    if (firstBet <= 0) return false
+    val maxAllInBet = players.filter { it.isAllIn && !it.folded && !it.isInactive }.maxOfOrNull { it.currentRoundBet } ?: 0
+    if (firstBet < maxAllInBet) return false
+    return effective.all { it.currentRoundBet == firstBet }
 }
 
 fun canSettleGame(players: List<PlayerState>): Boolean {
-    val nonFolded = players.filter { !it.folded }
+    val nonFolded = players.filter { !it.folded && !it.isInactive }
     if (nonFolded.size <= 1) return true
     if (nonFolded.all { it.isAllIn }) return true
-    val firstBet = nonFolded.first().currentRoundBet
-    return nonFolded.all { it.currentRoundBet == firstBet }
+    val nonAllIn = nonFolded.filter { !it.isAllIn }
+    if (nonAllIn.isEmpty()) return true
+    val firstBet = nonAllIn.first().currentRoundBet
+    return nonAllIn.all { it.currentRoundBet == firstBet }
 }
 
 fun resetHasActedForActivePlayers(

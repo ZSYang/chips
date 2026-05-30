@@ -81,6 +81,7 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
                 "/points.html" -> serveHtml("points.html")
                 "/poker.html" -> serveHtml("poker.html")
                 "/common.js" -> serveAsset("common.js", "application/javascript")
+                "/mock.js" -> serveAsset("mock.js", "application/javascript")
                 "/global.css" -> serveAsset("global.css", "text/css")
                 "/api/user" -> serveUserJson(session)
                 "/api/users" -> serveUsersJson()
@@ -92,6 +93,8 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
                 "/api/clear" -> clearData()
                 "/api/rank" -> fetchRank()
                 "/api/deleteNoName" -> deleteNoName()
+                "/admin.html" -> serveHtml("admin.html")
+                "/api/dashboard" -> handleDashboard()
                 "/api/game/state" -> handleGameState(session)
                 "/api/game/bet" -> handleGameBet(session)
                 "/api/game/reclaim" -> handleGameReclaim(session)
@@ -102,6 +105,7 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
                 "/api/game/prevRound" -> handleGamePrevRound(session)
                 "/api/game/settle" -> handleGameSettle(session)
                 "/api/game/new" -> handleGameNew(session)
+                "/api/game/removePlayer" -> handleGameRemovePlayer(session)
                 "/api/game/init" -> handleGameInit(session)
                 else -> {
                     if (session.uri.startsWith("/files/")) {
@@ -130,16 +134,15 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
 
     private fun jsonResponse(data: Map<String, Any?>): Response {
         val json = Gson().toJson(data)
-        return newFixedLengthResponse(json).apply {
+        return newFixedLengthResponse(Response.Status.OK, "application/json", json).apply {
             addHeader("Access-Control-Allow-Origin", "*")
-            addHeader("Content-Type", "application/json")
         }
     }
 
     private fun errorResponse(message: String): Response {
-        return jsonResponse(mapOf("error" to message)).apply {
-            status = Response.Status.BAD_REQUEST
-        }
+        val resp = jsonResponse(mapOf("error" to message))
+        resp.status = Response.Status.BAD_REQUEST
+        return resp
     }
 
     private fun parseBodyJson(session: IHTTPSession): JSONObject {
@@ -151,12 +154,52 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
 
     private fun gameResponse(response: Any): Response {
         val json = Gson().toJson(response)
-        return newFixedLengthResponse(json).apply {
+        return newFixedLengthResponse(Response.Status.OK, "application/json", json).apply {
             addHeader("Access-Control-Allow-Origin", "*")
-            addHeader("Content-Type", "application/json")
         }
     }
 
+    private fun handleDashboard(): Response {
+        return try {
+            val users = runBlocking { userDao.getUsersSync() }
+            val logs = runBlocking { recordDao.getRecentLogsWithUserInfo(5000) }
+            val userMaps = users.map { user ->
+                mapOf(
+                    "id" to user.id,
+                    "name" to user.name,
+                    "avatarUrl" to user.avatarUrl,
+                    "personalScore" to user.personalScore,
+                    "borrowScore" to user.borrowScore
+                )
+            }
+            val logMaps = logs.map { log ->
+                mapOf(
+                    "id" to log.id,
+                    "userId" to log.userId,
+                    "userName" to (log.userName ?: "未知"),
+                    "logMessage" to log.logMessage,
+                    "spent" to log.spent,
+                    "timestamp" to log.timestamp
+                )
+            }
+            val data = mapOf(
+                "totalUsers" to users.size,
+                "totalLogs" to logs.size,
+                "currentPot" to tempTotal,
+                "users" to userMaps,
+                "logs" to logMaps
+            )
+            val json = Gson().toJson(data)
+            return newFixedLengthResponse(Response.Status.OK, "application/json", json).apply {
+                addHeader("Access-Control-Allow-Origin", "*")
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "handleDashboard", e)
+            return errorResponse("获取数据失败: ${e.message}")
+        }
+    }
+
+    
     private fun handleGameState(session: IHTTPSession): Response {
         return try {
             when (session.method) {
@@ -171,7 +214,25 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
         }
     }
 
-    private fun handleGameInit(session: IHTTPSession): Response {
+    private fun handleGameRemovePlayer(session: IHTTPSession): Response {
+        return try {
+            when (session.method) {
+                Method.POST -> {
+                    val json = parseBodyJson(session)
+                    val userId = json.getLong("userId")
+                    gameResponse(gameManager.removePlayer(userId))
+                }
+                else -> errorResponse("仅支持 POST")
+            }
+        } catch (e: GameException) {
+            errorResponse(e.message ?: "未知错误")
+        } catch (e: Exception) {
+            Log.e(TAG, "handleGameRemovePlayer", e)
+            errorResponse("移除玩家失败: ${e.message}")
+        }
+    }
+
+private fun handleGameInit(session: IHTTPSession): Response {
         return try {
             when (session.method) {
                 Method.POST -> gameResponse(gameManager.initGame())
@@ -255,7 +316,7 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
             errorResponse(e.message ?: "未知错误")
         } catch (e: Exception) {
             Log.e(TAG, "handleGameAllIn", e)
-            errorResponse("All-in 失败: ${e.message}")
+            errorResponse("梭哈失败: ${e.message}")
         }
     }
 
@@ -430,6 +491,7 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
                 recordDao.deleteLogs()
                 userDao.deleteUsers()
                 clearTempTotal()
+                gameManager.clearGame()
             }
 
             jsonResponse(
@@ -617,17 +679,14 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
         if (externalHtmlFile.exists()) {
             Log.d(TAG, "Loading HTML from external storage: ${externalHtmlFile.absolutePath}")
             val html = externalHtmlFile.readText()
-            return newFixedLengthResponse(html).apply {
-                addHeader("Content-Type", "text/html; charset=UTF-8")
+            return newFixedLengthResponse(Response.Status.OK, "text/html; charset=UTF-8", html).apply {
                 addHeader("Cache-Control", "no-cache")
             }
         }
         
         Log.d(TAG, "Loading HTML from assets: $filename")
         val html = context.assets.open(filename).bufferedReader().use { it.readText() }
-        return newFixedLengthResponse(html).apply {
-            addHeader("Content-Type", "text/html; charset=UTF-8")
-        }
+        return newFixedLengthResponse(Response.Status.OK, "text/html; charset=UTF-8", html)
     }
 
     private fun serveAsset(filename: String, mimeType: String): Response {
@@ -668,9 +727,8 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
             user = newUser.copy(id = id)
         }
         val json = userToJson(user)
-        return newFixedLengthResponse(json).apply {
+        return newFixedLengthResponse(Response.Status.OK, "application/json", json).apply {
             addHeader("Access-Control-Allow-Origin", "*")
-            addHeader("Content-Type", "application/json")
         }
     }
 
@@ -682,10 +740,18 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
         } catch (e: Exception) {
             emptyList()
         }
-        val json = usersToJson(users)
-        return newFixedLengthResponse(json).apply {
+        val userMaps = users.map { user ->
+            mapOf(
+                "id" to user.id,
+                "name" to user.name,
+                "avatarUrl" to user.avatarUrl,
+                "personalScore" to user.personalScore,
+                "borrowScore" to user.borrowScore
+            )
+        }
+        val json = Gson().toJson(userMaps)
+        return newFixedLengthResponse(Response.Status.OK, "application/json", json).apply {
             addHeader("Access-Control-Allow-Origin", "*")
-            addHeader("Content-Type", "application/json")
         }
     }
 
@@ -733,6 +799,7 @@ class MyHttpServer(private val context: Context, port: Int) : NanoHTTPD(port) {
         json.name("name").value(user.name)
         json.name("avatarUrl").value(user.avatarUrl)
         json.name("personalScore").value(user.personalScore)
+        json.name("borrowScore").value(user.borrowScore)
         json.endObject()
         json.close()
         return writer.toString()

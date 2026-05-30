@@ -15,7 +15,8 @@ data class PlayerState(
     var currentRoundBet: Int = 0,
     var folded: Boolean = false,
     var isAllIn: Boolean = false,
-    var hasActedThisRound: Boolean = false
+    var hasActedThisRound: Boolean = false,
+    var isInactive: Boolean = false
 )
 
 data class RoundSnapshot(
@@ -47,7 +48,8 @@ data class GamePlayerResponse(
     val currentRoundBet: Int,
     val folded: Boolean,
     val isAllIn: Boolean,
-    val hasActedThisRound: Boolean
+    val hasActedThisRound: Boolean,
+    val isInactive: Boolean
 )
 
 data class SidePotResponse(
@@ -122,11 +124,12 @@ class GameManager(private val context: Context) {
         val player = findPlayer(userId)
 
         require(!player.folded) { "已弃牌，无法下注" }
-        require(!player.isAllIn) { "已 All-in，无法下注" }
+        require(!player.isAllIn) { "已梭哈，无法下注" }
+        require(!player.isInactive) { "未参与牌局，无法下注" }
         require(amount > 0) { "下注金额必须大于0" }
 
         val user = getUser(userId)
-        val remaining = user.personalScore - player.totalBet
+        val remaining = user.personalScore
         require(remaining > 0) { "积分不足，无法下注" }
 
         val actualBet = if (amount >= remaining) remaining else amount
@@ -144,7 +147,7 @@ class GameManager(private val context: Context) {
 
         resetHasActedForActivePlayers(userId)
 
-        val logMsg = if (player.isAllIn) "All-in 下注 $actualBet" else "下注 $actualBet"
+        val logMsg = if (player.isAllIn) "梭哈下注 $actualBet" else "下注 $actualBet"
         addGameLog(userId, logMsg, -actualBet)
         persistState()
         return buildResponse()
@@ -156,7 +159,7 @@ class GameManager(private val context: Context) {
         val player = findPlayer(userId)
 
         require(!player.folded) { "已弃牌，无法收回下注" }
-        require(!player.isAllIn) { "已 All-in，无法收回下注" }
+        require(!player.isInactive) { "未参与牌局，无法收回下注" }
         require(amount > 0) { "收回金额必须大于0" }
         require(amount <= player.currentRoundBet) { "收回金额不能超过本轮下注额" }
 
@@ -170,6 +173,7 @@ class GameManager(private val context: Context) {
         if (player.currentRoundBet <= 0) {
             player.currentRoundBet = 0
             player.hasActedThisRound = false
+            player.isAllIn = false
         }
 
         addGameLog(userId, "收回下注 $amount", amount)
@@ -183,7 +187,8 @@ class GameManager(private val context: Context) {
         val player = findPlayer(userId)
 
         require(!player.folded) { "已弃牌，无法过牌" }
-        require(!player.isAllIn) { "已 All-in，无法过牌" }
+        require(!player.isAllIn) { "已梭哈，无法过牌" }
+        require(!player.isInactive) { "未参与牌局，无法过牌" }
 
         player.hasActedThisRound = true
 
@@ -197,12 +202,13 @@ class GameManager(private val context: Context) {
         requireActive()
         val player = findPlayer(userId)
 
-        require(!player.folded) { "已弃牌，无法 All-in" }
-        require(!player.isAllIn) { "已 All-in，不能重复操作" }
+        require(!player.folded) { "已弃牌，无法梭哈" }
+        require(!player.isAllIn) { "已梭哈，不能重复操作" }
+        require(!player.isInactive) { "未参与牌局，无法梭哈" }
 
         val user = getUser(userId)
-        val remaining = user.personalScore - player.totalBet
-        require(remaining > 0) { "已无剩余积分，无法 All-in" }
+        val remaining = user.personalScore
+        require(remaining > 0) { "已无剩余积分，无法梭哈" }
 
         runBlocking {
             userDao.update(user.copy(personalScore = user.personalScore - remaining))
@@ -215,7 +221,7 @@ class GameManager(private val context: Context) {
 
         resetHasActedForActivePlayers(userId)
 
-        addGameLog(userId, "All-in 下注 $remaining", -remaining)
+        addGameLog(userId, "梭哈下注 $remaining", -remaining)
         persistState()
         return buildResponse()
     }
@@ -226,7 +232,8 @@ class GameManager(private val context: Context) {
         val player = findPlayer(userId)
 
         require(!player.folded) { "已经弃牌" }
-        require(!player.isAllIn) { "已 All-in 的玩家不能弃牌" }
+        require(!player.isAllIn) { "已梭哈的玩家不能弃牌" }
+        require(!player.isInactive) { "未参与牌局，无法弃牌" }
 
         player.folded = true
         player.hasActedThisRound = true
@@ -250,13 +257,17 @@ class GameManager(private val context: Context) {
                     currentRoundBet = it.currentRoundBet,
                     folded = it.folded,
                     isAllIn = it.isAllIn,
-                    hasActedThisRound = it.hasActedThisRound
+                    hasActedThisRound = it.hasActedThisRound,
+                    isInactive = it.isInactive
                 )
             }
         )
         gameState.roundsHistory.add(snapshot)
 
         gameState.players.forEach {
+            if (!it.isInactive && !it.folded && !it.isAllIn && !it.hasActedThisRound && it.currentRoundBet == 0) {
+                it.isInactive = true
+            }
             it.currentRoundBet = 0
             it.hasActedThisRound = false
         }
@@ -370,8 +381,31 @@ class GameManager(private val context: Context) {
         return buildResponse()
     }
 
-    fun newGame(): GameStateResponse {
+    @Synchronized
+    fun removePlayer(userId: Long): GameStateResponse {
+        requireActive()
+        val idx = gameState.players.indexOfFirst { it.userId == userId }
+        require(idx >= 0) { "玩家不在牌局中" }
+        val player = gameState.players[idx]
+        require(!player.folded && !player.isAllIn && !player.isInactive && player.totalBet == 0 && player.currentRoundBet == 0) { "玩家已操作，无法移出" }
+        gameState.players.removeAt(idx)
+        addGameLog(-1, "玩家已从牌局中移出")
+        persistState()
+        return buildResponse()
+    }
+
+fun newGame(): GameStateResponse {
         val users = runBlocking { userDao.getUsersSync() }
+
+        gameState.players.forEach { p ->
+            if (p.totalBet > 0) {
+                val user = getUser(p.userId)
+                runBlocking {
+                    userDao.update(user.copy(personalScore = user.personalScore + p.totalBet))
+                }
+                addGameLog(p.userId, "退还下注 ${p.totalBet} 积分", p.totalBet)
+            }
+        }
 
         gameState = GameState(
             players = users.map { PlayerState(userId = it.id) }.toMutableList(),
@@ -412,7 +446,8 @@ class GameManager(private val context: Context) {
                 currentRoundBet = p.currentRoundBet,
                 folded = p.folded,
                 isAllIn = p.isAllIn,
-                hasActedThisRound = p.hasActedThisRound
+                hasActedThisRound = p.hasActedThisRound,
+                isInactive = p.isInactive
             )
         }
 
@@ -454,6 +489,8 @@ class GameManager(private val context: Context) {
                     sp.currentRoundBet > 0 && sp.isAllIn -> "${sp.currentRoundBet}(梭哈)"
                     sp.currentRoundBet > 0 -> "${sp.currentRoundBet}"
                     sp.isAllIn -> "0(梭哈)"
+                    sp.isInactive -> "未参与"
+                    !sp.hasActedThisRound -> "未参与"
                     else -> "过"
                 }
                 actions[sp.userId.toString()] = action
@@ -469,6 +506,7 @@ class GameManager(private val context: Context) {
                     p.currentRoundBet > 0 && p.isAllIn -> "${p.currentRoundBet}(梭哈)"
                     p.currentRoundBet > 0 -> "${p.currentRoundBet}"
                     p.isAllIn -> "0(梭哈)"
+                    p.isInactive -> "未参与"
                     p.hasActedThisRound -> "过"
                     else -> "-"
                 }
@@ -516,5 +554,9 @@ class GameManager(private val context: Context) {
                 )
             )
         }
+    }
+    fun clearGame() {
+        gameState = GameState()
+        prefs.edit().remove("game_state").apply()
     }
 }

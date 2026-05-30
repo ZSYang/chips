@@ -233,12 +233,7 @@ button {
     overflow-x: auto;
     min-height: 100px;
 }
-.table-section table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 13px;
-    min-width: 600px;
-}
+.table-section table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .table-section th {
     background: #e0e0e0;
     padding: 8px 6px;
@@ -271,7 +266,7 @@ button {
     gap: 8px;
     margin-bottom: 10px;
 }
-.poker-buttons button { flex: unset; padding: 10px 6px; font-size: 14px; }
+.poker-buttons button { padding: 10px 6px; font-size: 14px; }
 
 .btn-bet { background: linear-gradient(to right, #ff7f50, #ff4500); color: white; }
 .btn-undo { background: linear-gradient(to right, #6a5acd, #4169e1); color: white; }
@@ -283,6 +278,7 @@ button {
 .btn-settle { background: linear-gradient(to right, #d4af37, #cd7f32); color: white; }
 .btn-newgame { background: #607d8b; color: white; }
 
+#pokerAdvancedBtns { gap: 8px; }
 .poker-buttons button:disabled {
     opacity: 0.4;
     cursor: not-allowed;
